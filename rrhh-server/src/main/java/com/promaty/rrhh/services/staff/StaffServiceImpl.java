@@ -52,6 +52,7 @@ import com.promaty.rrhh.services.shared.ActionsResolver;
 import com.promaty.rrhh.services.shared.CurrentUserAuthorities;
 import com.promaty.rrhh.services.shared.sort.ListSorting;
 import com.promaty.rrhh.services.shared.sort.SortedQuery;
+import com.promaty.rrhh.services.staff.business.StaffAccessSpecification;
 import com.promaty.rrhh.services.staff.business.builder.CreateStaffBuilder;
 import com.promaty.rrhh.services.staff.business.builder.StaffQueryBuilder;
 import com.promaty.rrhh.services.staff.business.builder.StaffRelationsResolver;
@@ -149,7 +150,7 @@ public class StaffServiceImpl implements StaffService {
 	@Override
 	@Transactional(readOnly = true)
 	public Page<StaffListDto> listStaff(StaffFilterParams filters, Pageable pageable) {
-		Specification<Staff> especificacion = StaffQueryBuilder.fromFilters(filters);
+		Specification<Staff> especificacion = StaffQueryBuilder.fromFilters(filters).and(StaffAccessSpecification.visibleToUser());
 		List<Action> actions = actionsResolver.resolve(CurrentUserAuthorities.get(), REGLAS_ACCIONES);
 		SortedQuery<Staff> sorted = ListSorting.apply(especificacion, pageable, StaffSortField.class);
 		Page<Staff> pagina = staffRepository.findAll(sorted.specification(), sorted.pageable());
@@ -238,7 +239,7 @@ public class StaffServiceImpl implements StaffService {
 	@Override
 	@Transactional(readOnly = true)
 	public List<StaffSelectorOptionDto> listSelectorOptionsForContract() {
-		return staffRepository.findAvailableForContractSelector(ESTADO_ACTIVO, CODIGO_ESTADO_BLOCKED)
+		return onlyVisibleToUser(staffRepository.findAvailableForContractSelector(ESTADO_ACTIVO, CODIGO_ESTADO_BLOCKED))
 			.stream()
 			.map(StaffMapper::toSelectorOptionDto)
 			.toList();
@@ -275,6 +276,19 @@ public class StaffServiceImpl implements StaffService {
 				ContractMapper.toSummaryDto(contractsByStaffId.get(staff.getId()))
 			))
 			.toList();
+	}
+
+	private List<Staff> onlyVisibleToUser(List<Staff> candidates) {
+		if (candidates.isEmpty()) {
+			return candidates;
+		}
+		List<Long> candidateIds = candidates.stream().map(Staff::getId).toList();
+		Specification<Staff> visibleCandidates = StaffAccessSpecification.visibleToUser()
+			.and((root, query, cb) -> root.get("id").in(candidateIds));
+		Set<Long> visibleIds = staffRepository.findAll(visibleCandidates).stream()
+			.map(Staff::getId)
+			.collect(Collectors.toSet());
+		return candidates.stream().filter(staff -> visibleIds.contains(staff.getId())).toList();
 	}
 
 	private List<Staff> onlyWithAccessibleContract(List<Staff> candidates) {
@@ -324,7 +338,7 @@ public class StaffServiceImpl implements StaffService {
 	}
 
 	private Staff buscarPorId(Long id) {
-		return staffRepository.findById(id)
+		return staffRepository.findOne(StaffAccessSpecification.visibleToUserWithId(id))
 			.orElseThrow(() -> new ResourceNotFoundException(NO_ENCONTRADO));
 	}
 

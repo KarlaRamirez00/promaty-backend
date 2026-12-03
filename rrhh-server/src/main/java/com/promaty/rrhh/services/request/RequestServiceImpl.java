@@ -248,7 +248,7 @@ public class RequestServiceImpl implements RequestService {
 	}
 
 	private Request buscarPorId(Long id) {
-		return requestRepository.findById(id)
+		return requestRepository.findOne(ProjectAccessSpecification.<Request>onProjectWithId(id))
 			.orElseThrow(() -> new ResourceNotFoundException(NO_ENCONTRADA));
 	}
 

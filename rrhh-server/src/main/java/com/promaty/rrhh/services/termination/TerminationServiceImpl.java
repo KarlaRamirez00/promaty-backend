@@ -230,7 +230,7 @@ public class TerminationServiceImpl implements TerminationService {
 	}
 
 	private Termination findById(Long id) {
-		return terminationRepository.findById(id)
+		return terminationRepository.findOne(ProjectAccessSpecification.<Termination>onProjectWithId(id))
 			.orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND_MESSAGE));
 	}
 

@@ -130,7 +130,7 @@ public class AnnexServiceImpl implements AnnexService {
 	}
 
 	private Annex findById(Long id) {
-		return annexRepository.findById(id)
+		return annexRepository.findOne(ProjectAccessSpecification.<Annex>onProjectWithId(id))
 			.orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND_MESSAGE));
 	}
 

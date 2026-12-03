@@ -17,11 +17,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.promaty.rrhh.dto.annex.UpdateAnnexDto;
 import com.promaty.rrhh.dto.request.AnnexPendingDataDto;
@@ -30,6 +34,7 @@ import com.promaty.rrhh.entity.AnnexType;
 import com.promaty.rrhh.entity.AnnexTypeCode;
 import com.promaty.rrhh.entity.Contract;
 import com.promaty.rrhh.entity.PlatformStatus;
+import com.promaty.rrhh.entity.Project;
 import com.promaty.rrhh.entity.Staff;
 import com.promaty.rrhh.entity.Termination;
 import com.promaty.rrhh.exception.BusinessValidationException;
@@ -40,10 +45,12 @@ import com.promaty.rrhh.repository.StaffRepository;
 import com.promaty.rrhh.repository.TerminationRepository;
 import com.promaty.rrhh.services.annex.business.change.AnnexChangeRuleRegistry;
 import com.promaty.rrhh.services.annex.business.change.SalaryIncreaseRule;
+import com.promaty.security.JwtPrincipal;
 
 @ExtendWith(MockitoExtension.class)
 class AnnexValidationTest {
 
+	private static final Long PROJECT_ID = 7L;
 	private static final Long STAFF_ID = 1L;
 	private static final Long ANNEX_TYPE_ID = 3L;
 	private static final BigDecimal SUELDO_ACTUAL = BigDecimal.valueOf(850000);
@@ -67,6 +74,33 @@ class AnnexValidationTest {
 			staffRepository, contractRepository, annexTypeRepository, annexRepository, terminationRepository,
 			new AnnexChangeRuleRegistry(List.of(new SalaryIncreaseRule()))
 		);
+		authenticateWithProjects(List.of(PROJECT_ID));
+	}
+
+	@AfterEach
+	void clearSecurityContext() {
+		SecurityContextHolder.clearContext();
+	}
+
+	private static void authenticateWithProjects(List<Long> projectIds) {
+		JwtPrincipal principal = new JwtPrincipal("1", "Jefe de obra", "Juan", List.of(), false, projectIds, false, 0L);
+		SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, List.of()));
+	}
+
+	@Test
+	void collectCreateErrors_conContratoActivoEnProyectoSinAcceso_rechazaElAnexo() {
+		escenarioValido(estado("ACTIVE"));
+		authenticateWithProjects(List.of(99L));
+
+		assertThat(errores(dtoValido()))
+			.containsEntry("staffId", "El colaborador pertenece a un centro de costo fuera de tu acceso.");
+	}
+
+	@Test
+	void collectCreateErrors_conColaboradorQueElUsuarioNoVe_lanzaColaboradorNoExiste() {
+		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.empty());
+
+		assertThat(errores(dtoValido())).containsEntry("staffId", "El colaborador indicado no existe.");
 	}
 
 	@Test
@@ -122,7 +156,7 @@ class AnnexValidationTest {
 
 	@Test
 	void collectCreateErrors_colaboradorSinContratoActivo_loRechaza() {
-		when(staffRepository.findById(STAFF_ID)).thenReturn(Optional.of(staffConEstado(estado("ACTIVE"))));
+		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.of(staffConEstado(estado("ACTIVE"))));
 		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.empty());
 
 		assertThat(errores(dtoValido())).containsEntry("staffId", "El colaborador no tiene un contrato activo.");
@@ -198,7 +232,7 @@ class AnnexValidationTest {
 	}
 
 	private void escenarioValido(PlatformStatus estadoStaff) {
-		when(staffRepository.findById(STAFF_ID)).thenReturn(Optional.of(staffConEstado(estadoStaff)));
+		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.of(staffConEstado(estadoStaff)));
 		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.of(contratoActivo()));
 		lenient().when(annexRepository.existsByContract_IdAndStatus_CodeIn(eq(10L), any())).thenReturn(false);
 		lenient().when(terminationRepository.findByContract_IdAndStatus_CodeIn(eq(10L), any())).thenReturn(List.of());
@@ -226,8 +260,11 @@ class AnnexValidationTest {
 	}
 
 	private Contract contratoActivo() {
+		Project project = new Project();
+		project.setId(PROJECT_ID);
 		Contract contract = new Contract();
 		contract.setId(10L);
+		contract.setProject(project);
 		contract.setStartDate(LocalDate.now().minusMonths(6));
 		contract.setBaseSalary(SUELDO_ACTUAL);
 		contract.setStatus(estado("ACTIVE"));

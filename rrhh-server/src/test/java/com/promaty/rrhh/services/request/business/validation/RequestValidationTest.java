@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.springframework.data.jpa.domain.Specification;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -180,7 +181,7 @@ class RequestValidationTest {
 	@Test
 	void validateCreate_conStaffIdInexistente_lanzaErrorEnStaffId() {
 		todasLasFkExisten();
-		when(staffRepository.existsById(STAFF_ID)).thenReturn(false);
+		when(staffRepository.exists(any(Specification.class))).thenReturn(false);
 
 		assertThatThrownBy(() -> requestValidation.validateCreate(dtoValido()))
 			.isInstanceOf(BusinessValidationException.class)
@@ -310,7 +311,7 @@ class RequestValidationTest {
 	void validateCreate_finiquitoConDatosValidos_noLanzaExcepcion() {
 		Contract contratoActivo = contratoActivo();
 		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.of(contratoActivo));
-		lenient().when(staffRepository.existsById(STAFF_ID)).thenReturn(true);
+		lenient().when(staffRepository.exists(any(Specification.class))).thenReturn(true);
 		lenient().when(legalTerminationCauseRepository.findById(10L)).thenReturn(Optional.of(causaLegalActiva()));
 		lenient().when(terminationRepository.findByContract_IdAndStatus_CodeIn(any(), any())).thenReturn(List.of());
 
@@ -319,8 +320,46 @@ class RequestValidationTest {
 	}
 
 	@Test
+	void validateCreate_finiquitoDeColaboradorQueElUsuarioNoVe_lanzaColaboradorNoExiste() {
+		when(staffRepository.exists(any(Specification.class))).thenReturn(false);
+
+		assertThatThrownBy(() -> requestValidation.validateCreate(dtoFiniquitoValido()))
+			.isInstanceOf(BusinessValidationException.class)
+			.satisfies(ex -> assertThat(((BusinessValidationException) ex).getErrorFields())
+				.containsEntry("staffId", "El colaborador indicado no existe."));
+	}
+
+	@Test
+	void validateCreate_finiquitoConContratoActivoEnProyectoSinAcceso_rechazaElColaborador() {
+		SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+			jefeDeObraCon(List.of(99L)), null, List.of(new SimpleGrantedAuthority("termination.create"))
+		));
+		when(staffRepository.exists(any(Specification.class))).thenReturn(true);
+		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.of(contratoActivo()));
+		lenient().when(legalTerminationCauseRepository.findById(10L)).thenReturn(Optional.of(causaLegalActiva()));
+		lenient().when(terminationRepository.findByContract_IdAndStatus_CodeIn(any(), any())).thenReturn(List.of());
+
+		assertThatThrownBy(() -> requestValidation.validateCreate(dtoFiniquitoValido()))
+			.isInstanceOf(BusinessValidationException.class)
+			.satisfies(ex -> assertThat(((BusinessValidationException) ex).getErrorFields())
+				.containsEntry("staffId", "El colaborador pertenece a un centro de costo fuera de tu acceso."));
+	}
+
+	@Test
+	void validateCreate_contratoDeColaboradorQueElUsuarioNoVe_lanzaColaboradorNoExiste() {
+		when(projectRepository.existsById(PROJECT_ID)).thenReturn(true);
+		lenientFksExisten();
+		when(staffRepository.exists(any(Specification.class))).thenReturn(false);
+
+		assertThatThrownBy(() -> requestValidation.validateCreate(dtoValido()))
+			.isInstanceOf(BusinessValidationException.class)
+			.satisfies(ex -> assertThat(((BusinessValidationException) ex).getErrorFields())
+				.containsEntry("staffId", "El colaborador indicado no existe."));
+	}
+
+	@Test
 	void validateCreate_finiquitoStaffSinContratoActivo_lanzaErrorEnStaffId() {
-		when(staffRepository.existsById(STAFF_ID)).thenReturn(true);
+		when(staffRepository.exists(any(Specification.class))).thenReturn(true);
 		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> requestValidation.validateCreate(dtoFiniquitoValido()))
@@ -332,7 +371,7 @@ class RequestValidationTest {
 	@Test
 	void validateCreate_finiquitoCausaLegalInexistente_lanzaErrorEnLegalTerminationCauseId() {
 		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.of(contratoActivo()));
-		lenient().when(staffRepository.existsById(STAFF_ID)).thenReturn(true);
+		lenient().when(staffRepository.exists(any(Specification.class))).thenReturn(true);
 		when(legalTerminationCauseRepository.findById(10L)).thenReturn(Optional.empty());
 		lenient().when(terminationRepository.findByContract_IdAndStatus_CodeIn(any(), any())).thenReturn(List.of());
 
@@ -345,7 +384,7 @@ class RequestValidationTest {
 	@Test
 	void validateCreate_finiquitoDefinitivoSinMotivoDeNoRecontratacion_lanzaErrorEnNonRehireReasonId() {
 		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.of(contratoActivo()));
-		lenient().when(staffRepository.existsById(STAFF_ID)).thenReturn(true);
+		lenient().when(staffRepository.exists(any(Specification.class))).thenReturn(true);
 		lenient().when(legalTerminationCauseRepository.findById(10L)).thenReturn(Optional.of(causaLegalActiva()));
 		lenient().when(terminationRepository.findByContract_IdAndStatus_CodeIn(any(), any())).thenReturn(List.of());
 
@@ -362,7 +401,7 @@ class RequestValidationTest {
 	@Test
 	void validateCreate_finiquitoNoDefinitivoConMotivoDeNoRecontratacion_lanzaErrorEnNonRehireReasonId() {
 		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.of(contratoActivo()));
-		lenient().when(staffRepository.existsById(STAFF_ID)).thenReturn(true);
+		lenient().when(staffRepository.exists(any(Specification.class))).thenReturn(true);
 		lenient().when(legalTerminationCauseRepository.findById(10L)).thenReturn(Optional.of(causaLegalActiva()));
 		lenient().when(terminationRepository.findByContract_IdAndStatus_CodeIn(any(), any())).thenReturn(List.of());
 
@@ -379,7 +418,7 @@ class RequestValidationTest {
 	@Test
 	void validateCreate_finiquitoConFechaMuyRetroactiva_lanzaErrorEnTerminationDate() {
 		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.of(contratoActivo()));
-		lenient().when(staffRepository.existsById(STAFF_ID)).thenReturn(true);
+		lenient().when(staffRepository.exists(any(Specification.class))).thenReturn(true);
 		lenient().when(legalTerminationCauseRepository.findById(10L)).thenReturn(Optional.of(causaLegalActiva()));
 		lenient().when(terminationRepository.findByContract_IdAndStatus_CodeIn(any(), any())).thenReturn(List.of());
 
@@ -397,7 +436,7 @@ class RequestValidationTest {
 		Contract contratoActivo = contratoActivo();
 		contratoActivo.setId(99L);
 		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.of(contratoActivo));
-		lenient().when(staffRepository.existsById(STAFF_ID)).thenReturn(true);
+		lenient().when(staffRepository.exists(any(Specification.class))).thenReturn(true);
 		lenient().when(legalTerminationCauseRepository.findById(10L)).thenReturn(Optional.of(causaLegalActiva()));
 		when(terminationRepository.findByContract_IdAndStatus_CodeIn(99L, List.of("PENDING_APPROVAL", "PENDING_VALIDATION")))
 			.thenReturn(List.of(new Termination()));
@@ -409,7 +448,10 @@ class RequestValidationTest {
 	}
 
 	private Contract contratoActivo() {
+		com.promaty.rrhh.entity.Project proyecto = new com.promaty.rrhh.entity.Project();
+		proyecto.setId(PROJECT_ID);
 		Contract contrato = new Contract();
+		contrato.setProject(proyecto);
 		contrato.setStartDate(LocalDate.now().minusYears(1));
 		return contrato;
 	}
@@ -446,7 +488,7 @@ class RequestValidationTest {
 	}
 
 	private void lenientFksExisten() {
-		lenient().when(staffRepository.existsById(STAFF_ID)).thenReturn(true);
+		lenient().when(staffRepository.exists(any(Specification.class))).thenReturn(true);
 		lenient().when(companyRepository.existsById(COMPANY_ID)).thenReturn(true);
 		lenient().when(contractTypeRepository.existsById(CONTRACT_TYPE_ID)).thenReturn(true);
 		lenient().when(jobTitleRepository.existsById(JOB_TITLE_ID)).thenReturn(true);

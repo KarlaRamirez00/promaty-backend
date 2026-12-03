@@ -110,7 +110,7 @@ class ContractServiceImplTest {
 		));
 		Request request = new Request();
 		request.setStatus(contratoCompleto().getStatus());
-		when(contractRepository.findById(1L)).thenReturn(Optional.of(contratoCompleto()));
+		when(contractRepository.findOne(any(Specification.class))).thenReturn(Optional.of(contratoCompleto()));
 		when(requestRepository.findByEntityTypeAndEntityId(RequestEntityType.CONTRACT, 1L)).thenReturn(Optional.of(request));
 		when(requestEditPolicy.isEditable(request)).thenReturn(true);
 
@@ -125,7 +125,7 @@ class ContractServiceImplTest {
 		autenticarCon("contract.annul");
 		Contract contrato = contratoCompleto();
 		contrato.getStatus().setCode("ACTIVE");
-		when(contractRepository.findById(1L)).thenReturn(Optional.of(contrato));
+		when(contractRepository.findOne(any(Specification.class))).thenReturn(Optional.of(contrato));
 
 		ContractDetailDto detalle = service.getContractDetail(1L);
 
@@ -135,7 +135,7 @@ class ContractServiceImplTest {
 	@Test
 	void getContractDetail_contratoNoVigenteConPermisoDeAnular_noIncluyeAccionAnnul() {
 		autenticarCon("contract.annul");
-		when(contractRepository.findById(1L)).thenReturn(Optional.of(contratoCompleto()));
+		when(contractRepository.findOne(any(Specification.class))).thenReturn(Optional.of(contratoCompleto()));
 
 		ContractDetailDto detalle = service.getContractDetail(1L);
 
@@ -147,7 +147,7 @@ class ContractServiceImplTest {
 		autenticarCon("contract.read");
 		Contract contrato = contratoCompleto();
 		contrato.getStatus().setCode("ACTIVE");
-		when(contractRepository.findById(1L)).thenReturn(Optional.of(contrato));
+		when(contractRepository.findOne(any(Specification.class))).thenReturn(Optional.of(contrato));
 
 		ContractDetailDto detalle = service.getContractDetail(1L);
 
@@ -162,7 +162,7 @@ class ContractServiceImplTest {
 		Request request = new Request();
 		request.setStatus(contrato.getStatus());
 		request.recordSyncFailure("Rex+ no respondió.");
-		when(contractRepository.findById(1L)).thenReturn(Optional.of(contrato));
+		when(contractRepository.findOne(any(Specification.class))).thenReturn(Optional.of(contrato));
 		when(requestRepository.findByEntityTypeAndEntityId(RequestEntityType.CONTRACT, 1L)).thenReturn(Optional.of(request));
 
 		ContractDetailDto detalle = service.getContractDetail(1L);
@@ -176,7 +176,7 @@ class ContractServiceImplTest {
 		autenticarCon("contract.read");
 		Contract contrato = contratoCompleto();
 		contrato.getStatus().setCode("SYNC_ERROR");
-		when(contractRepository.findById(1L)).thenReturn(Optional.of(contrato));
+		when(contractRepository.findOne(any(Specification.class))).thenReturn(Optional.of(contrato));
 
 		ContractDetailDto detalle = service.getContractDetail(1L);
 
@@ -187,7 +187,7 @@ class ContractServiceImplTest {
 	void annulContract_conSincronizacionExitosa_validaSincronizaYAplicaLaAnulacion() {
 		Contract contrato = contratoCompleto();
 		AnnulContractDto dto = anulacion("No se presentó a trabajar");
-		when(contractRepository.findById(1L)).thenReturn(Optional.of(contrato));
+		when(contractRepository.findOne(any(Specification.class))).thenReturn(Optional.of(contrato));
 		when(rexPlusClient.annulContract(contrato, dto.getReason())).thenReturn(RexSyncResult.success("REX-1"));
 
 		service.annulContract(1L, dto);
@@ -202,7 +202,7 @@ class ContractServiceImplTest {
 	void annulContract_fallaLaSincronizacionConRex_lanzaErrorConElMensajeDeRexSinAplicarNada() {
 		Contract contrato = contratoCompleto();
 		AnnulContractDto dto = anulacion("motivo");
-		when(contractRepository.findById(1L)).thenReturn(Optional.of(contrato));
+		when(contractRepository.findOne(any(Specification.class))).thenReturn(Optional.of(contrato));
 		when(rexPlusClient.annulContract(contrato, "motivo")).thenReturn(RexSyncResult.failure("Rex+ no respondió."));
 
 		assertThatThrownBy(() -> service.annulContract(1L, dto))
@@ -216,7 +216,7 @@ class ContractServiceImplTest {
 	@Test
 	void annulContract_validacionRechaza_noLlamaARexNiAplica() {
 		Contract contrato = contratoCompleto();
-		when(contractRepository.findById(1L)).thenReturn(Optional.of(contrato));
+		when(contractRepository.findOne(any(Specification.class))).thenReturn(Optional.of(contrato));
 		doThrow(new BusinessValidationException("x", Map.of("status", "plazo vencido")))
 			.when(contractAnnulmentValidation).validateAnnul(contrato);
 
@@ -228,7 +228,7 @@ class ContractServiceImplTest {
 
 	@Test
 	void annulContract_registroNoExiste_lanzaResourceNotFoundException() {
-		when(contractRepository.findById(1L)).thenReturn(Optional.empty());
+		when(contractRepository.findOne(any(Specification.class))).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.annulContract(1L, anulacion("motivo")))
 			.isInstanceOf(ResourceNotFoundException.class);
@@ -241,7 +241,7 @@ class ContractServiceImplTest {
 		Project otroProyecto = new Project();
 		otroProyecto.setId(2L);
 		UpdateContractDto dto = new UpdateContractDto();
-		when(contractRepository.findById(1L)).thenReturn(Optional.of(contrato));
+		when(contractRepository.findOne(any(Specification.class))).thenReturn(Optional.of(contrato));
 		when(requestEditPolicy.requireEditable(RequestEntityType.CONTRACT, 1L)).thenReturn(request);
 		doAnswer(invocation -> {
 			contrato.setProject(otroProyecto);
@@ -261,7 +261,7 @@ class ContractServiceImplTest {
 
 	@Test
 	void updateContract_conErroresDeValidacion_noAplicaNiGuarda() {
-		when(contractRepository.findById(1L)).thenReturn(Optional.of(contratoCompleto()));
+		when(contractRepository.findOne(any(Specification.class))).thenReturn(Optional.of(contratoCompleto()));
 		when(requestEditPolicy.requireEditable(RequestEntityType.CONTRACT, 1L)).thenReturn(new Request());
 		doThrow(new BusinessValidationException("x", Map.of("projectId", "sin acceso")))
 			.when(contractValidation).validateUpdate(any(), any());
@@ -279,7 +279,7 @@ class ContractServiceImplTest {
 		Request request = new Request();
 		PlatformStatus pendienteAprobacion = new PlatformStatus();
 		pendienteAprobacion.setCode("PENDING_APPROVAL");
-		when(contractRepository.findById(1L)).thenReturn(Optional.of(contrato));
+		when(contractRepository.findOne(any(Specification.class))).thenReturn(Optional.of(contrato));
 		when(requestEditPolicy.requireEditable(RequestEntityType.CONTRACT, 1L)).thenReturn(request);
 		when(requestEditPolicy.returnToPendingApproval(request)).thenReturn(true);
 		when(requestEditPolicy.pendingApprovalStatus("contract")).thenReturn(pendienteAprobacion);
@@ -292,7 +292,7 @@ class ContractServiceImplTest {
 
 	@Test
 	void updateContract_contratoAprobado_noValidaNiTocaAdjuntos() {
-		when(contractRepository.findById(1L)).thenReturn(Optional.of(contratoCompleto()));
+		when(contractRepository.findOne(any(Specification.class))).thenReturn(Optional.of(contratoCompleto()));
 		when(requestEditPolicy.requireEditable(RequestEntityType.CONTRACT, 1L))
 			.thenThrow(new BusinessValidationException("x", Map.of("status", "no editable")));
 
@@ -304,7 +304,7 @@ class ContractServiceImplTest {
 
 	@Test
 	void getContractDetail_registroNoExiste_lanzaResourceNotFoundException() {
-		when(contractRepository.findById(1L)).thenReturn(Optional.empty());
+		when(contractRepository.findOne(any(Specification.class))).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.getContractDetail(1L))
 			.isInstanceOf(ResourceNotFoundException.class);
@@ -312,7 +312,7 @@ class ContractServiceImplTest {
 
 	@Test
 	void getContractDetail_registroExiste_retornaDetalleMapeadoConSusRelaciones() {
-		when(contractRepository.findById(1L)).thenReturn(Optional.of(contratoCompleto()));
+		when(contractRepository.findOne(any(Specification.class))).thenReturn(Optional.of(contratoCompleto()));
 
 		ContractDetailDto detalle = service.getContractDetail(1L);
 

@@ -74,7 +74,7 @@ public class ContractValidation {
 			errors.put(FIELD_PROJECT, "El centro de costo indicado no existe.");
 			return;
 		}
-		if (!CurrentUserProjectAccess.allowedAllProjects() && !CurrentUserProjectAccess.projectIds().contains(projectId)) {
+		if (!CurrentUserProjectAccess.canAccessProject(projectId)) {
 			errors.put(FIELD_PROJECT, "No tienes acceso al centro de costo indicado.");
 		}
 	}

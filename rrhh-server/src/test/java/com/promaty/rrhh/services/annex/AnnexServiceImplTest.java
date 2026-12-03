@@ -22,6 +22,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -81,7 +82,7 @@ class AnnexServiceImplTest {
 
 	@Test
 	void getAnnexDetail_registroNoExiste_lanzaResourceNotFound() {
-		when(annexRepository.findById(1L)).thenReturn(Optional.empty());
+		when(annexRepository.findOne(any(Specification.class))).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.getAnnexDetail(1L)).isInstanceOf(ResourceNotFoundException.class);
 	}
@@ -89,7 +90,7 @@ class AnnexServiceImplTest {
 	@Test
 	void getAnnexDetail_pendienteConPermisosDeAprobarYEditar_incluyeAmbasAcciones() {
 		autenticarCon("annex.approve", "annex.update");
-		when(annexRepository.findById(1L)).thenReturn(Optional.of(anexoConEstado("PENDING_APPROVAL")));
+		when(annexRepository.findOne(any(Specification.class))).thenReturn(Optional.of(anexoConEstado("PENDING_APPROVAL")));
 		when(requestRepository.findByEntityTypeAndEntityId(RequestEntityType.ANNEX, 1L))
 			.thenReturn(Optional.of(requestConEstado("PENDING_APPROVAL")));
 		when(requestEditPolicy.isEditable(any())).thenReturn(true);
@@ -107,7 +108,7 @@ class AnnexServiceImplTest {
 	@Test
 	void getAnnexDetail_enSyncErrorConPermisoDeValidar_incluyeRetrySyncYElMotivo() {
 		autenticarCon("annex.validate");
-		when(annexRepository.findById(1L)).thenReturn(Optional.of(anexoConEstado("SYNC_ERROR")));
+		when(annexRepository.findOne(any(Specification.class))).thenReturn(Optional.of(anexoConEstado("SYNC_ERROR")));
 		Request request = requestConEstado("APPROVED");
 		request.recordSyncFailure("Rex+ no respondió.");
 		when(requestRepository.findByEntityTypeAndEntityId(RequestEntityType.ANNEX, 1L)).thenReturn(Optional.of(request));
@@ -122,7 +123,7 @@ class AnnexServiceImplTest {
 	void updateAnnex_validaAplicaSincronizaAdjuntosYGuarda() {
 		Annex annex = anexoConEstado("PENDING_APPROVAL");
 		Request request = requestConEstado("PENDING_APPROVAL");
-		when(annexRepository.findById(1L)).thenReturn(Optional.of(annex));
+		when(annexRepository.findOne(any(Specification.class))).thenReturn(Optional.of(annex));
 		when(requestEditPolicy.requireEditable(RequestEntityType.ANNEX, 1L)).thenReturn(request);
 		UpdateAnnexDto dto = new UpdateAnnexDto();
 		List<MultipartFile> files = List.of();
@@ -144,7 +145,7 @@ class AnnexServiceImplTest {
 		Request request = requestConEstado("PENDING_VALIDATION");
 		PlatformStatus pendienteAprobacion = new PlatformStatus();
 		pendienteAprobacion.setCode("PENDING_APPROVAL");
-		when(annexRepository.findById(1L)).thenReturn(Optional.of(annex));
+		when(annexRepository.findOne(any(Specification.class))).thenReturn(Optional.of(annex));
 		when(requestEditPolicy.requireEditable(RequestEntityType.ANNEX, 1L)).thenReturn(request);
 		when(requestEditPolicy.returnToPendingApproval(request)).thenReturn(true);
 		when(requestEditPolicy.pendingApprovalStatus("annex")).thenReturn(pendienteAprobacion);
@@ -157,7 +158,7 @@ class AnnexServiceImplTest {
 
 	@Test
 	void updateAnnex_aprobado_noValidaNiTocaAdjuntos() {
-		when(annexRepository.findById(1L)).thenReturn(Optional.of(anexoConEstado("APPROVED")));
+		when(annexRepository.findOne(any(Specification.class))).thenReturn(Optional.of(anexoConEstado("APPROVED")));
 		when(requestEditPolicy.requireEditable(RequestEntityType.ANNEX, 1L))
 			.thenThrow(new BusinessValidationException("x", Map.of("status", "no editable")));
 

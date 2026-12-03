@@ -29,12 +29,14 @@ import com.promaty.rrhh.services.contract.business.validation.ContractValidation
 import com.promaty.rrhh.services.request.handler.RequestHandlerRegistry;
 import com.promaty.rrhh.services.shared.CurrentUserAuthorities;
 import com.promaty.rrhh.services.shared.StaffEligibility;
+import com.promaty.rrhh.services.staff.business.StaffAccessSpecification;
 import com.promaty.rrhh.services.termination.business.TerminationDateRangeCalculator;
 
 @Component
 public class RequestValidation {
 
 	private static final String MENSAJE_VALIDACION = "La validacion fallo para uno o mas campos.";
+	private static final String STAFF_NOT_FOUND = "El colaborador indicado no existe.";
 	private static final String CODE_CONTRACT_ACTIVE = "ACTIVE";
 	private static final List<String> CODES_FINIQUITO_PENDIENTE = List.of("PENDING_APPROVAL", "PENDING_VALIDATION");
 
@@ -130,8 +132,8 @@ public class RequestValidation {
 			return;
 		}
 
-		if (datos.getStaffId() != null && !staffRepository.existsById(datos.getStaffId())) {
-			errores.put("staffId", "El colaborador indicado no existe.");
+		if (datos.getStaffId() != null && !isStaffVisibleToUser(datos.getStaffId())) {
+			errores.put("staffId", STAFF_NOT_FOUND);
 		}
 		contractValidation.collectFieldErrors(datos, null, errores);
 		validarStaffSinContratoActivo(errores, datos);
@@ -177,15 +179,21 @@ public class RequestValidation {
 		if (datos.getStaffId() == null) {
 			return null;
 		}
-		if (!staffRepository.existsById(datos.getStaffId())) {
-			errores.put("staffId", "El colaborador indicado no existe.");
+		if (!isStaffVisibleToUser(datos.getStaffId())) {
+			errores.put("staffId", STAFF_NOT_FOUND);
 			return null;
 		}
 		Optional<Contract> contratoActivo = contractRepository.findByStaffIdAndStatus_Code(datos.getStaffId(), CODE_CONTRACT_ACTIVE);
 		if (contratoActivo.isEmpty()) {
 			errores.put("staffId", "El colaborador no tiene un contrato activo.");
+			return null;
 		}
-		return contratoActivo.orElse(null);
+		StaffEligibility.collectProjectAccessErrors(contratoActivo.get(), errores);
+		return contratoActivo.get();
+	}
+
+	private boolean isStaffVisibleToUser(Long staffId) {
+		return staffRepository.exists(StaffAccessSpecification.visibleToUserWithId(staffId));
 	}
 
 	private void validarCausaLegal(Map<String, String> errores, TerminationPendingDataDto datos) {

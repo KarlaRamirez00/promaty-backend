@@ -190,7 +190,7 @@ public class ContractServiceImpl implements ContractService {
 	}
 
 	private Contract buscarPorId(Long id) {
-		return contractRepository.findById(id)
+		return contractRepository.findOne(ProjectAccessSpecification.<Contract>onProjectWithId(id))
 			.orElseThrow(() -> new ResourceNotFoundException(NO_ENCONTRADO));
 	}
 

@@ -21,6 +21,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -99,7 +100,7 @@ class TerminationServiceImplTest {
 
 	@Test
 	void getTerminationDetail_registroNoExiste_lanzaResourceNotFoundException() {
-		when(terminationRepository.findById(1L)).thenReturn(Optional.empty());
+		when(terminationRepository.findOne(any(Specification.class))).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.getTerminationDetail(1L))
 			.isInstanceOf(ResourceNotFoundException.class);
@@ -107,7 +108,7 @@ class TerminationServiceImplTest {
 
 	@Test
 	void getTerminationDetail_registroExiste_retornaDetalleMapeadoConSusRelaciones() {
-		when(terminationRepository.findById(1L)).thenReturn(Optional.of(terminacionCompleta()));
+		when(terminationRepository.findOne(any(Specification.class))).thenReturn(Optional.of(terminacionCompleta()));
 		when(requestRepository.findByEntityTypeAndEntityId(RequestEntityType.TERMINATION, 1L)).thenReturn(Optional.empty());
 
 		TerminationDetailDto detalle = service.getTerminationDetail(1L);
@@ -126,7 +127,7 @@ class TerminationServiceImplTest {
 		Termination termination = terminacionCompleta();
 		termination.getLegalTerminationCause().setRequiresAttachment(true);
 		termination.getLegalTerminationCause().setAttachmentLabel("Carta de renuncia");
-		when(terminationRepository.findById(1L)).thenReturn(Optional.of(termination));
+		when(terminationRepository.findOne(any(Specification.class))).thenReturn(Optional.of(termination));
 		when(requestRepository.findByEntityTypeAndEntityId(RequestEntityType.TERMINATION, 1L)).thenReturn(Optional.empty());
 
 		TerminationDetailDto detalle = service.getTerminationDetail(1L);
@@ -141,7 +142,7 @@ class TerminationServiceImplTest {
 	@Test
 	void getTerminationDetail_conRequestEnPendingApprovalYPermisoDeAprobar_incluyeAccionApprove() {
 		autenticarCon("termination.approve");
-		when(terminationRepository.findById(1L)).thenReturn(Optional.of(terminacionCompleta()));
+		when(terminationRepository.findOne(any(Specification.class))).thenReturn(Optional.of(terminacionCompleta()));
 		Request request = new Request();
 		request.setId(5L);
 		PlatformStatus status = new PlatformStatus();
@@ -158,7 +159,7 @@ class TerminationServiceImplTest {
 	@Test
 	void getTerminationDetail_conRequestPendienteYPermisoDeActualizar_incluyeAccionUpdate() {
 		autenticarCon("termination.update");
-		when(terminationRepository.findById(1L)).thenReturn(Optional.of(terminacionCompleta()));
+		when(terminationRepository.findOne(any(Specification.class))).thenReturn(Optional.of(terminacionCompleta()));
 		Request request = new Request();
 		PlatformStatus status = new PlatformStatus();
 		status.setCode("PENDING_VALIDATION");
@@ -174,7 +175,7 @@ class TerminationServiceImplTest {
 	@Test
 	void getTerminationDetail_finiquitoAprobadoYPermisoDeAnular_incluyeAccionAnnul() {
 		autenticarCon("termination.annul");
-		when(terminationRepository.findById(1L)).thenReturn(Optional.of(terminacionAprobada()));
+		when(terminationRepository.findOne(any(Specification.class))).thenReturn(Optional.of(terminacionAprobada()));
 		when(requestRepository.findByEntityTypeAndEntityId(RequestEntityType.TERMINATION, 1L))
 			.thenReturn(Optional.of(solicitudConEstado("APPROVED")));
 
@@ -188,7 +189,7 @@ class TerminationServiceImplTest {
 		autenticarCon("termination.annul");
 		Termination termination = terminacionCompleta();
 		termination.setStatus(statusCon("termination", "SYNC_ERROR"));
-		when(terminationRepository.findById(1L)).thenReturn(Optional.of(termination));
+		when(terminationRepository.findOne(any(Specification.class))).thenReturn(Optional.of(termination));
 		when(requestRepository.findByEntityTypeAndEntityId(RequestEntityType.TERMINATION, 1L))
 			.thenReturn(Optional.of(solicitudConEstado("APPROVED")));
 
@@ -204,7 +205,7 @@ class TerminationServiceImplTest {
 		termination.setStatus(statusCon("termination", "SYNC_ERROR"));
 		Request request = solicitudConEstado("APPROVED");
 		request.recordSyncFailure("Rex+ no respondió.");
-		when(terminationRepository.findById(1L)).thenReturn(Optional.of(termination));
+		when(terminationRepository.findOne(any(Specification.class))).thenReturn(Optional.of(termination));
 		when(requestRepository.findByEntityTypeAndEntityId(RequestEntityType.TERMINATION, 1L)).thenReturn(Optional.of(request));
 
 		TerminationDetailDto detalle = service.getTerminationDetail(1L);
@@ -215,7 +216,7 @@ class TerminationServiceImplTest {
 
 	@Test
 	void updateTermination_registroNoExiste_lanzaResourceNotFoundException() {
-		when(terminationRepository.findById(1L)).thenReturn(Optional.empty());
+		when(terminationRepository.findOne(any(Specification.class))).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.updateTermination(1L, dtoValido(), List.of()))
 			.isInstanceOf(ResourceNotFoundException.class);
@@ -224,7 +225,7 @@ class TerminationServiceImplTest {
 	@Test
 	void updateTermination_conDatosValidos_validaYGuarda() {
 		Termination existente = terminacionCompleta();
-		when(terminationRepository.findById(1L)).thenReturn(Optional.of(existente));
+		when(terminationRepository.findOne(any(Specification.class))).thenReturn(Optional.of(existente));
 		when(requestEditPolicy.requireEditable(RequestEntityType.TERMINATION, 1L)).thenReturn(new Request());
 		LegalTerminationCause nuevaCausa = new LegalTerminationCause();
 		when(legalTerminationCauseRepository.findById(11L)).thenReturn(Optional.of(nuevaCausa));
@@ -246,7 +247,7 @@ class TerminationServiceImplTest {
 		Request request = new Request();
 		PlatformStatus pendienteAprobacion = new PlatformStatus();
 		pendienteAprobacion.setCode("PENDING_APPROVAL");
-		when(terminationRepository.findById(1L)).thenReturn(Optional.of(existente));
+		when(terminationRepository.findOne(any(Specification.class))).thenReturn(Optional.of(existente));
 		when(requestEditPolicy.requireEditable(RequestEntityType.TERMINATION, 1L)).thenReturn(request);
 		when(requestEditPolicy.returnToPendingApproval(request)).thenReturn(true);
 		when(requestEditPolicy.pendingApprovalStatus("termination")).thenReturn(pendienteAprobacion);
@@ -259,7 +260,7 @@ class TerminationServiceImplTest {
 
 	@Test
 	void updateTermination_aprobado_noValidaNiGuarda() {
-		when(terminationRepository.findById(1L)).thenReturn(Optional.of(terminacionCompleta()));
+		when(terminationRepository.findOne(any(Specification.class))).thenReturn(Optional.of(terminacionCompleta()));
 		when(requestEditPolicy.requireEditable(RequestEntityType.TERMINATION, 1L))
 			.thenThrow(new BusinessValidationException("x", Map.of("status", "no editable")));
 
@@ -280,7 +281,7 @@ class TerminationServiceImplTest {
 		statusRequestApproved.setCode("APPROVED");
 		request.setStatus(statusRequestApproved);
 
-		when(terminationRepository.findById(1L)).thenReturn(Optional.of(termination));
+		when(terminationRepository.findOne(any(Specification.class))).thenReturn(Optional.of(termination));
 		when(rexPlusClient.annulTermination(termination, "Error administrativo al aprobar.")).thenReturn(RexSyncResult.success("REX-TERM-1"));
 		when(platformStatusRepository.findBySubModuleAndCode("contract", "ACTIVE")).thenReturn(Optional.of(statusCon("contract", "ACTIVE")));
 		when(platformStatusRepository.findBySubModuleAndCode("staff", "ACTIVE")).thenReturn(Optional.of(statusCon("staff", "ACTIVE")));
@@ -310,7 +311,7 @@ class TerminationServiceImplTest {
 		termination.setContractEndDateBeforeTermination(endDateOriginal);
 		Contract contrato = termination.getContract();
 
-		when(terminationRepository.findById(1L)).thenReturn(Optional.of(termination));
+		when(terminationRepository.findOne(any(Specification.class))).thenReturn(Optional.of(termination));
 		when(rexPlusClient.annulTermination(termination, "Error administrativo al aprobar.")).thenReturn(RexSyncResult.success("REX-TERM-1"));
 		when(platformStatusRepository.findBySubModuleAndCode("contract", "ACTIVE")).thenReturn(Optional.of(statusCon("contract", "ACTIVE")));
 		when(platformStatusRepository.findBySubModuleAndCode("staff", "ACTIVE")).thenReturn(Optional.of(statusCon("staff", "ACTIVE")));
@@ -327,7 +328,7 @@ class TerminationServiceImplTest {
 	@Test
 	void annulTermination_fallaSincronizacionConRex_marcaSyncErrorYLanzaExcepcion() {
 		Termination termination = terminacionAprobada();
-		when(terminationRepository.findById(1L)).thenReturn(Optional.of(termination));
+		when(terminationRepository.findOne(any(Specification.class))).thenReturn(Optional.of(termination));
 		when(rexPlusClient.annulTermination(termination, "Error administrativo al aprobar.")).thenReturn(RexSyncResult.failure("Rex+ no respondió."));
 		when(platformStatusRepository.findBySubModuleAndCode("termination", "SYNC_ERROR"))
 			.thenReturn(Optional.of(statusCon("termination", "SYNC_ERROR")));

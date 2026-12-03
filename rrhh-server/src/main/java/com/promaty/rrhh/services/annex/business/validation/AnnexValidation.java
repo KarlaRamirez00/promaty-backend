@@ -28,6 +28,7 @@ import com.promaty.rrhh.services.annex.business.change.AnnexChangeField;
 import com.promaty.rrhh.services.annex.business.change.AnnexChangeRule;
 import com.promaty.rrhh.services.annex.business.change.AnnexChangeRuleRegistry;
 import com.promaty.rrhh.services.shared.StaffEligibility;
+import com.promaty.rrhh.services.staff.business.StaffAccessSpecification;
 
 @Component
 public class AnnexValidation {
@@ -66,7 +67,7 @@ public class AnnexValidation {
 	}
 
 	public void collectCreateErrors(AnnexPendingDataDto dto, Map<String, String> errors) {
-		Optional<Staff> staff = staffRepository.findById(dto.getStaffId());
+		Optional<Staff> staff = staffRepository.findOne(StaffAccessSpecification.visibleToUserWithId(dto.getStaffId()));
 		if (staff.isEmpty()) {
 			errors.put(FIELD_STAFF, "El colaborador indicado no existe.");
 			return;
@@ -78,6 +79,7 @@ public class AnnexValidation {
 			return;
 		}
 		Contract contract = activeContract.get();
+		StaffEligibility.collectProjectAccessErrors(contract, errors);
 		collectContractConflicts(contract, errors);
 		collectEffectiveDateErrors(dto.getEffectiveDate(), contract, errors);
 		resolveActiveType(dto.getAnnexTypeId(), errors)

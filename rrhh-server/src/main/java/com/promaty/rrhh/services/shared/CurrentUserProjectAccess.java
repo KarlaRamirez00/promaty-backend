@@ -17,6 +17,10 @@ public final class CurrentUserProjectAccess {
 		return principal != null && principal.allowedAllProjects();
 	}
 
+	public static boolean canAccessProject(Long projectId) {
+		return allowedAllProjects() || projectIds().contains(projectId);
+	}
+
 	public static List<Long> projectIds() {
 		JwtPrincipal principal = principal();
 		return principal == null ? List.of() : principal.projectIds();

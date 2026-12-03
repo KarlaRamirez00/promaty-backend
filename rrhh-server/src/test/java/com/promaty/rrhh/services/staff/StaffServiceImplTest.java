@@ -104,7 +104,7 @@ class StaffServiceImplTest {
 	@Test
 	void updateStaff_registroNoExiste_lanzaResourceNotFoundException() {
 		UpdateStaffDto dto = new UpdateStaffDto();
-		when(staffRepository.findById(1L)).thenReturn(Optional.empty());
+		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.updateStaff(1L, dto, null))
 			.isInstanceOf(ResourceNotFoundException.class);
@@ -114,7 +114,7 @@ class StaffServiceImplTest {
 	void updateStaff_conDatosValidos_validaAplicaBuilderYGuarda() {
 		UpdateStaffDto dto = new UpdateStaffDto();
 		Staff existente = staffConId(1L);
-		when(staffRepository.findById(1L)).thenReturn(Optional.of(existente));
+		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.of(existente));
 
 		service.updateStaff(1L, dto, null);
 
@@ -133,7 +133,7 @@ class StaffServiceImplTest {
 		bloqueado.setId(99L);
 		bloqueado.setCode("BLOCKED");
 		bloqueado.setName("Bloqueado");
-		when(staffRepository.findById(1L)).thenReturn(Optional.of(existente));
+		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.of(existente));
 		when(relationsResolver.resolveStatus(99L)).thenReturn(bloqueado);
 		when(contractRepository.findByStaffIdAndStatus_Code(1L, "ACTIVE")).thenReturn(Optional.empty());
 		when(staffRepository.save(existente)).thenReturn(existente);
@@ -155,7 +155,7 @@ class StaffServiceImplTest {
 		activo.setId(11L);
 		activo.setCode("ACTIVE");
 		activo.setName("Activo");
-		when(staffRepository.findById(1L)).thenReturn(Optional.of(existente));
+		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.of(existente));
 		when(relationsResolver.resolveStatus(11L)).thenReturn(activo);
 		when(contractRepository.findByStaffIdAndStatus_Code(1L, "ACTIVE")).thenReturn(Optional.empty());
 		when(staffRepository.save(existente)).thenReturn(existente);
@@ -167,7 +167,7 @@ class StaffServiceImplTest {
 
 	@Test
 	void getStaffDetail_registroNoExiste_lanzaResourceNotFoundException() {
-		when(staffRepository.findById(1L)).thenReturn(Optional.empty());
+		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.getStaffDetail(1L))
 			.isInstanceOf(ResourceNotFoundException.class);
@@ -175,7 +175,7 @@ class StaffServiceImplTest {
 
 	@Test
 	void getStaffDetail_sinContratoActivo_costCenterCodeEsNulo() {
-		when(staffRepository.findById(1L)).thenReturn(Optional.of(staffCompleto()));
+		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.of(staffCompleto()));
 		when(contractRepository.findByStaffIdAndStatus_Code(1L, "ACTIVE")).thenReturn(Optional.empty());
 
 		StaffDetailDto detalle = service.getStaffDetail(1L);
@@ -188,7 +188,7 @@ class StaffServiceImplTest {
 
 	@Test
 	void getStaffDetail_conContratoActivo_resuelveCostCenterCodeDelProyecto() {
-		when(staffRepository.findById(1L)).thenReturn(Optional.of(staffCompleto()));
+		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.of(staffCompleto()));
 		Project project = new Project();
 		project.setCostCenterCode("00824");
 		Contract contrato = new Contract();
@@ -202,7 +202,7 @@ class StaffServiceImplTest {
 
 	@Test
 	void getStaffDetail_conContratoRechazado_hireDateEsNulo() {
-		when(staffRepository.findById(1L)).thenReturn(Optional.of(staffCompleto()));
+		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.of(staffCompleto()));
 		when(contractRepository.findByStaffIdAndStatus_Code(1L, "ACTIVE")).thenReturn(Optional.empty());
 		when(contractRepository.findFirstByStaffIdAndStatus_CodeInOrderByStartDateDesc(1L, List.of("ACTIVE", "EXPIRED", "ANNULLED", "TERMINATED")))
 			.thenReturn(Optional.empty());
@@ -214,7 +214,7 @@ class StaffServiceImplTest {
 
 	@Test
 	void getStaffDetail_conContratoQueLlegoAActive_resuelveHireDate() {
-		when(staffRepository.findById(1L)).thenReturn(Optional.of(staffCompleto()));
+		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.of(staffCompleto()));
 		when(contractRepository.findByStaffIdAndStatus_Code(1L, "ACTIVE")).thenReturn(Optional.empty());
 		Contract contratoVencido = new Contract();
 		contratoVencido.setStartDate(LocalDate.of(2025, 6, 1));
@@ -230,12 +230,33 @@ class StaffServiceImplTest {
 	void listSelectorOptionsForContract_delegaEnRepositoryYMapeaNombreCompleto() {
 		Staff staff = staffCompleto();
 		when(staffRepository.findAvailableForContractSelector("ACTIVE", "BLOCKED")).thenReturn(List.of(staff));
+		when(staffRepository.findAll(any(Specification.class))).thenReturn(List.of(staff));
 
 		List<StaffSelectorOptionDto> opciones = service.listSelectorOptionsForContract();
 
 		assertThat(opciones).hasSize(1);
 		assertThat(opciones.get(0).getName()).isEqualTo("Juan Perez Soto");
 		assertThat(opciones.get(0).getIdentificationNumber()).isEqualTo("12345678-5");
+	}
+
+	@Test
+	void listSelectorOptionsForContract_excluyeColaboradoresQueElUsuarioNoPuedeVer() {
+		Staff visible = staffConId(1L);
+		Staff oculto = staffConId(2L);
+		when(staffRepository.findAvailableForContractSelector("ACTIVE", "BLOCKED")).thenReturn(List.of(visible, oculto));
+		when(staffRepository.findAll(any(Specification.class))).thenReturn(List.of(visible));
+
+		List<StaffSelectorOptionDto> opciones = service.listSelectorOptionsForContract();
+
+		assertThat(opciones).extracting(StaffSelectorOptionDto::getId).containsExactly(1L);
+	}
+
+	@Test
+	void listSelectorOptionsForContract_sinCandidatos_noConsultaVisibilidad() {
+		when(staffRepository.findAvailableForContractSelector("ACTIVE", "BLOCKED")).thenReturn(List.of());
+
+		assertThat(service.listSelectorOptionsForContract()).isEmpty();
+		verify(staffRepository, org.mockito.Mockito.never()).findAll(any(Specification.class));
 	}
 
 	@Test

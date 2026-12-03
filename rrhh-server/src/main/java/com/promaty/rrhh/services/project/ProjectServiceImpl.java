@@ -134,7 +134,7 @@ public class ProjectServiceImpl implements ProjectService {
 	}
 
 	private Project buscarPorId(Long id) {
-		return projectRepository.findById(id)
+		return projectRepository.findOne(ProjectAccessSpecification.<Project>onProjectIdWithId(id))
 			.orElseThrow(() -> new ResourceNotFoundException(NO_ENCONTRADO));
 	}
 

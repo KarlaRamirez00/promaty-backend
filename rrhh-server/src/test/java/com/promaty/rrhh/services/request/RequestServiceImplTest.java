@@ -180,7 +180,7 @@ class RequestServiceImplTest {
 		Request request = requestConId(1L, RequestEntityType.CONTRACT);
 		request.setEntityId(200L);
 		DecideRequestDto dto = decisionAprobada();
-		when(requestRepository.findById(1L)).thenReturn(Optional.of(request));
+		when(requestRepository.findOne(any(Specification.class))).thenReturn(Optional.of(request));
 		when(requestDecisionValidation.validateDecision(request, dto)).thenReturn(ApprovalLevel.PROJECT_MANAGER);
 		PlatformStatus pendingValidation = statusConCodigo("PENDING_VALIDATION");
 		when(relationsResolver.resolveNextStatus(ApprovalLevel.PROJECT_MANAGER, ApprovalDecision.APPROVED))
@@ -199,7 +199,7 @@ class RequestServiceImplTest {
 	void retrySync_validaReintentaGuardaYRetornaSincronizadoSinMotivo() {
 		Request request = requestConId(1L, RequestEntityType.CONTRACT);
 		request.recordSyncFailure("Rex+ no respondió.");
-		when(requestRepository.findById(1L)).thenReturn(Optional.of(request));
+		when(requestRepository.findOne(any(Specification.class))).thenReturn(Optional.of(request));
 		when(handlerRegistry.get(RequestEntityType.CONTRACT)).thenReturn(contractRequestHandler);
 		doAnswer(invocation -> {
 			request.clearSyncFailure();
@@ -219,7 +219,7 @@ class RequestServiceImplTest {
 	@Test
 	void retrySync_siVuelveAFallar_retornaNoSincronizadoConElMotivoNuevo() {
 		Request request = requestConId(1L, RequestEntityType.CONTRACT);
-		when(requestRepository.findById(1L)).thenReturn(Optional.of(request));
+		when(requestRepository.findOne(any(Specification.class))).thenReturn(Optional.of(request));
 		when(handlerRegistry.get(RequestEntityType.CONTRACT)).thenReturn(contractRequestHandler);
 		doAnswer(invocation -> {
 			request.recordSyncFailure("El RUT no existe en Rex+.");
@@ -235,7 +235,7 @@ class RequestServiceImplTest {
 	@Test
 	void retrySync_validacionRechaza_noReintentaNiGuarda() {
 		Request request = requestConId(1L, RequestEntityType.CONTRACT);
-		when(requestRepository.findById(1L)).thenReturn(Optional.of(request));
+		when(requestRepository.findOne(any(Specification.class))).thenReturn(Optional.of(request));
 		when(handlerRegistry.get(RequestEntityType.CONTRACT)).thenReturn(contractRequestHandler);
 		doThrow(new AccessDeniedException("sin permiso"))
 			.when(requestSyncRetryValidation).validate(request, contractRequestHandler);
@@ -252,7 +252,7 @@ class RequestServiceImplTest {
 		Request request = requestConId(2L, RequestEntityType.CONTRACT);
 		request.setEntityId(201L);
 		DecideRequestDto dto = decisionAprobada();
-		when(requestRepository.findById(2L)).thenReturn(Optional.of(request));
+		when(requestRepository.findOne(any(Specification.class))).thenReturn(Optional.of(request));
 		when(requestDecisionValidation.validateDecision(request, dto)).thenReturn(ApprovalLevel.HR);
 		PlatformStatus approved = statusConCodigo("APPROVED");
 		when(relationsResolver.resolveNextStatus(ApprovalLevel.HR, ApprovalDecision.APPROVED)).thenReturn(approved);
@@ -271,7 +271,7 @@ class RequestServiceImplTest {
 		DecideRequestDto dto = new DecideRequestDto();
 		dto.setDecision(ApprovalDecision.REJECTED);
 		dto.setRejectionReasonId(1L);
-		when(requestRepository.findById(3L)).thenReturn(Optional.of(request));
+		when(requestRepository.findOne(any(Specification.class))).thenReturn(Optional.of(request));
 		when(requestDecisionValidation.validateDecision(request, dto)).thenReturn(ApprovalLevel.PROJECT_MANAGER);
 		PlatformStatus rejected = statusConCodigo("REJECTED");
 		when(relationsResolver.resolveNextStatus(ApprovalLevel.PROJECT_MANAGER, ApprovalDecision.REJECTED))
@@ -390,7 +390,7 @@ class RequestServiceImplTest {
 		Request request = requestConId(5L, RequestEntityType.CONTRACT);
 		request.setProject(proyectoConNombre("Edificio Centro"));
 		request.setStatus(statusConCodigo("APPROVED"));
-		when(requestRepository.findById(5L)).thenReturn(Optional.of(request));
+		when(requestRepository.findOne(any(Specification.class))).thenReturn(Optional.of(request));
 		when(handlerRegistry.get(RequestEntityType.CONTRACT)).thenReturn(contractRequestHandler);
 		when(contractRequestHandler.readPermission()).thenReturn("contract.read");
 		Approval approval = new Approval();
@@ -412,7 +412,7 @@ class RequestServiceImplTest {
 		request.setProject(proyectoConNombre("Edificio Centro"));
 		request.setStatus(statusConCodigo("APPROVED"));
 		request.setPendingData("{}");
-		when(requestRepository.findById(6L)).thenReturn(Optional.of(request));
+		when(requestRepository.findOne(any(Specification.class))).thenReturn(Optional.of(request));
 		when(handlerRegistry.get(RequestEntityType.CONTRACT)).thenReturn(contractRequestHandler);
 		when(contractRequestHandler.readPermission()).thenReturn("contract.read");
 		when(approvalRepository.findByRequest_IdOrderByCreatedAtAsc(6L)).thenReturn(List.of());
@@ -431,7 +431,7 @@ class RequestServiceImplTest {
 		request.setProject(proyectoConNombre("Edificio Centro"));
 		request.setStatus(statusConCodigo("APPROVED"));
 		request.setPendingData("{}");
-		when(requestRepository.findById(8L)).thenReturn(Optional.of(request));
+		when(requestRepository.findOne(any(Specification.class))).thenReturn(Optional.of(request));
 		when(handlerRegistry.get(RequestEntityType.TERMINATION)).thenReturn(contractRequestHandler);
 		when(contractRequestHandler.readPermission()).thenReturn("termination.read");
 		when(approvalRepository.findByRequest_IdOrderByCreatedAtAsc(8L)).thenReturn(List.of());
@@ -445,7 +445,7 @@ class RequestServiceImplTest {
 
 	@Test
 	void getRequestDetail_conIdInexistente_lanzaResourceNotFound() {
-		when(requestRepository.findById(99L)).thenReturn(Optional.empty());
+		when(requestRepository.findOne(any(Specification.class))).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> requestService.getRequestDetail(99L))
 			.isInstanceOf(ResourceNotFoundException.class);
@@ -456,7 +456,7 @@ class RequestServiceImplTest {
 		autenticarCon("termination.read");
 		Request request = requestConId(7L, RequestEntityType.CONTRACT);
 		request.setStatus(statusConCodigo("APPROVED"));
-		when(requestRepository.findById(7L)).thenReturn(Optional.of(request));
+		when(requestRepository.findOne(any(Specification.class))).thenReturn(Optional.of(request));
 		when(handlerRegistry.get(RequestEntityType.CONTRACT)).thenReturn(contractRequestHandler);
 		when(contractRequestHandler.readPermission()).thenReturn("contract.read");
 

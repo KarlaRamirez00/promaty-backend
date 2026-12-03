@@ -20,6 +20,18 @@ public final class ProjectAccessSpecification {
 		return restrict(root -> root.get("project").get("id"));
 	}
 
+	public static <T> Specification<T> onProjectWithId(Long id) {
+		return ProjectAccessSpecification.<T>onProject().and(withId(id));
+	}
+
+	public static <T> Specification<T> onProjectIdWithId(Long id) {
+		return ProjectAccessSpecification.<T>onProjectId().and(withId(id));
+	}
+
+	private static <T> Specification<T> withId(Long id) {
+		return (root, query, cb) -> cb.equal(root.get("id"), id);
+	}
+
 	private static <T> Specification<T> restrict(Function<Root<T>, Path<Long>> projectIdPath) {
 		return (root, query, cb) -> CurrentUserProjectAccess.allowedAllProjects()
 			? cb.conjunction()

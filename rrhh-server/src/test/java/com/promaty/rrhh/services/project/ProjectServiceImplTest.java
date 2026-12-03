@@ -75,7 +75,7 @@ class ProjectServiceImplTest {
 	@Test
 	void updateProject_registroNoExiste_lanzaResourceNotFoundException() {
 		UpdateProjectDto dto = new UpdateProjectDto();
-		when(projectRepository.findById(1L)).thenReturn(Optional.empty());
+		when(projectRepository.findOne(any(Specification.class))).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.updateProject(1L, dto))
 			.isInstanceOf(ResourceNotFoundException.class);
@@ -85,7 +85,7 @@ class ProjectServiceImplTest {
 	void updateProject_conDatosValidos_validaAplicaBuilderYGuarda() {
 		UpdateProjectDto dto = new UpdateProjectDto();
 		Project existente = projectConId(1L);
-		when(projectRepository.findById(1L)).thenReturn(Optional.of(existente));
+		when(projectRepository.findOne(any(Specification.class))).thenReturn(Optional.of(existente));
 
 		service.updateProject(1L, dto);
 
@@ -98,7 +98,7 @@ class ProjectServiceImplTest {
 	void updateProjectStatus_registroNoExiste_lanzaResourceNotFoundException() {
 		UpdateProjectStatusDto dto = new UpdateProjectStatusDto();
 		dto.setStatusId(40L);
-		when(projectRepository.findById(1L)).thenReturn(Optional.empty());
+		when(projectRepository.findOne(any(Specification.class))).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.updateProjectStatus(1L, dto))
 			.isInstanceOf(ResourceNotFoundException.class);
@@ -112,7 +112,7 @@ class ProjectServiceImplTest {
 		PlatformStatus nuevoEstado = new PlatformStatus();
 		nuevoEstado.setId(40L);
 		nuevoEstado.setCode("IN_PROGRESS");
-		when(projectRepository.findById(1L)).thenReturn(Optional.of(existente));
+		when(projectRepository.findOne(any(Specification.class))).thenReturn(Optional.of(existente));
 		when(relationsResolver.resolveStatus(40L)).thenReturn(nuevoEstado);
 		when(projectRepository.save(existente)).thenReturn(existente);
 
@@ -125,7 +125,7 @@ class ProjectServiceImplTest {
 
 	@Test
 	void getProjectDetail_registroNoExiste_lanzaResourceNotFoundException() {
-		when(projectRepository.findById(1L)).thenReturn(Optional.empty());
+		when(projectRepository.findOne(any(Specification.class))).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.getProjectDetail(1L))
 			.isInstanceOf(ResourceNotFoundException.class);
@@ -133,7 +133,7 @@ class ProjectServiceImplTest {
 
 	@Test
 	void getProjectDetail_registroExiste_retornaDetalleMapeadoConSusRelaciones() {
-		when(projectRepository.findById(1L)).thenReturn(Optional.of(projectCompleto()));
+		when(projectRepository.findOne(any(Specification.class))).thenReturn(Optional.of(projectCompleto()));
 
 		ProjectDetailDto detalle = service.getProjectDetail(1L);
 
