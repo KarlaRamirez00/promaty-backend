@@ -67,6 +67,11 @@ services:
       EUREKA_HOST: eureka-server
       EUREKA_PORT: ${EUREKA_PORT}
       JWT_SECRET: ${JWT_SECRET}
+      FILE_UPLOAD_DIR: ${FILE_UPLOAD_DIR:-/uploads}
+      FILE_MAX_SIZE_MB: ${FILE_MAX_SIZE_MB:-20}
+      FILE_MAX_REQUEST_SIZE_MB: ${FILE_MAX_REQUEST_SIZE_MB:-110}
+    volumes:
+      - uploads_data:${FILE_UPLOAD_DIR:-/uploads}
     depends_on:
       postgres:
         condition: service_healthy
@@ -85,6 +90,8 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_API_SECRET: ${INTERNAL_API_SECRET}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      FILE_MAX_SIZE_MB: ${FILE_MAX_SIZE_MB:-20}
+      FILE_MAX_REQUEST_SIZE_MB: ${FILE_MAX_REQUEST_SIZE_MB:-110}
     depends_on:
       eureka-server:
         condition: service_started
@@ -99,3 +106,4 @@ services:
 
 volumes:
   postgres_data:
+  uploads_data:
