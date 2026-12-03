@@ -24,7 +24,7 @@ internal-api:
 
 session:
   cache-ttl-seconds: ${SESSION_CACHE_TTL_SECONDS:10}
-  lookup-timeout-ms: ${SESSION_LOOKUP_TIMEOUT_MS:2000}
+  lookup-timeout-ms: ${SESSION_LOOKUP_TIMEOUT_MS:5000}
 
 app:
   cors:

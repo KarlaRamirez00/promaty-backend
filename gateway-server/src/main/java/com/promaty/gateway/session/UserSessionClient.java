@@ -4,6 +4,8 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Optional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
@@ -20,6 +22,7 @@ import com.promaty.gateway.dto.response.BaseData;
 @Component
 public class UserSessionClient {
 
+	private static final Logger LOGGER = LoggerFactory.getLogger(UserSessionClient.class);
 	private static final String USER_SERVICE_ID = "user-server";
 	private static final String SESSION_PATH = "/internal/users/{id}/session";
 	private static final ParameterizedTypeReference<BaseData<UserSessionStatusDto>> RESPONSE_TYPE =
@@ -41,6 +44,8 @@ public class UserSessionClient {
 	public Optional<UserSessionStatusDto> fetch(String userId) {
 		ServiceInstance instance = loadBalancerClient.choose(USER_SERVICE_ID);
 		if (instance == null) {
+			LOGGER.warn("No se pudo verificar la sesión del usuario {}: {} no está registrado en Eureka",
+				userId, USER_SERVICE_ID);
 			return Optional.empty();
 		}
 		try {
@@ -50,6 +55,8 @@ public class UserSessionClient {
 				.body(RESPONSE_TYPE);
 			return Optional.ofNullable(body).map(BaseData::getData);
 		} catch (RestClientException ex) {
+			LOGGER.warn("No se pudo verificar la sesión del usuario {} en {}: {}",
+				userId, USER_SERVICE_ID, ex.getMessage());
 			return Optional.empty();
 		}
 	}
