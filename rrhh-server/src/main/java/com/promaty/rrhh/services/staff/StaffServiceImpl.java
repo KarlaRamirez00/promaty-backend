@@ -43,11 +43,11 @@ import com.promaty.rrhh.repository.StaffRepository;
 import com.promaty.rrhh.repository.UploadedFileRepository;
 import com.promaty.rrhh.services.file.business.mapper.UploadedFileMapper;
 import com.promaty.rrhh.services.shared.FileStorageService;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
+import com.promaty.rrhh.services.contract.business.builder.ContractPeriodSpecification;
 import com.promaty.rrhh.services.contract.business.mapper.ContractMapper;
 import com.promaty.rrhh.services.shared.ProjectAccessSpecification;
-import com.promaty.rrhh.repository.projection.StaffActiveContractDateRangeProjection;
 import com.promaty.rrhh.repository.projection.StaffContractStartDateProjection;
-import com.promaty.rrhh.repository.projection.StaffCostCenterProjection;
 import com.promaty.rrhh.services.shared.ActionsResolver;
 import com.promaty.rrhh.services.shared.CurrentUserAuthorities;
 import com.promaty.rrhh.services.shared.sort.ListSorting;
@@ -87,6 +87,7 @@ public class StaffServiceImpl implements StaffService {
 	private final ActionsResolver actionsResolver;
 	private final UploadedFileRepository uploadedFileRepository;
 	private final FileStorageService fileStorageService;
+	private final StaffContractPeriodPolicy contractPeriodPolicy;
 
 	public StaffServiceImpl(
 		StaffRepository staffRepository,
@@ -97,7 +98,8 @@ public class StaffServiceImpl implements StaffService {
 		StaffRelationsResolver relationsResolver,
 		ActionsResolver actionsResolver,
 		UploadedFileRepository uploadedFileRepository,
-		FileStorageService fileStorageService
+		FileStorageService fileStorageService,
+		StaffContractPeriodPolicy contractPeriodPolicy
 	) {
 		this.staffRepository = staffRepository;
 		this.contractRepository = contractRepository;
@@ -108,6 +110,7 @@ public class StaffServiceImpl implements StaffService {
 		this.actionsResolver = actionsResolver;
 		this.uploadedFileRepository = uploadedFileRepository;
 		this.fileStorageService = fileStorageService;
+		this.contractPeriodPolicy = contractPeriodPolicy;
 	}
 
 	@Override
@@ -248,24 +251,18 @@ public class StaffServiceImpl implements StaffService {
 	@Override
 	@Transactional(readOnly = true)
 	public List<StaffTerminationSelectorOptionDto> listSelectorOptionsForTermination() {
-		List<Staff> staffConContratoActivo = onlyWithAccessibleContract(
-			staffRepository.findWithActiveContractForTerminationSelector(ESTADO_ACTIVO)
-		);
-		List<Long> staffIds = staffConContratoActivo.stream().map(Staff::getId).toList();
-		Map<Long, StaffActiveContractDateRangeProjection> rangosPorStaff = contractRepository
-			.findActiveContractDateRangesByStaffIds(staffIds, ESTADO_ACTIVO)
+		Map<Long, Contract> contractsByStaffId = accessibleCurrentContractsByStaffId();
+		return staffRepository.findWithActiveContractForTerminationSelector(ESTADO_ACTIVO)
 			.stream()
-			.collect(Collectors.toMap(StaffActiveContractDateRangeProjection::getStaffId, p -> p));
-
-		return staffConContratoActivo.stream()
-			.map(staff -> StaffMapper.toTerminationSelectorOptionDto(staff, rangosPorStaff.get(staff.getId())))
+			.filter(staff -> contractsByStaffId.containsKey(staff.getId()))
+			.map(staff -> StaffMapper.toTerminationSelectorOptionDto(staff, contractsByStaffId.get(staff.getId())))
 			.toList();
 	}
 
 	@Override
 	@Transactional(readOnly = true)
 	public List<StaffAnnexSelectorOptionDto> listSelectorOptionsForAnnex() {
-		Map<Long, Contract> contractsByStaffId = accessibleActiveContractsByStaffId();
+		Map<Long, Contract> contractsByStaffId = accessibleCurrentContractsByStaffId();
 		return staffRepository.findWithActiveContractForAnnexSelector(ESTADO_ACTIVO, CODIGO_ESTADO_BLOCKED)
 			.stream()
 			.filter(staff -> contractsByStaffId.containsKey(staff.getId()))
@@ -291,20 +288,15 @@ public class StaffServiceImpl implements StaffService {
 		return candidates.stream().filter(staff -> visibleIds.contains(staff.getId())).toList();
 	}
 
-	private List<Staff> onlyWithAccessibleContract(List<Staff> candidates) {
-		Set<Long> accessibleStaffIds = accessibleActiveContractsByStaffId().keySet();
-		return candidates.stream().filter(staff -> accessibleStaffIds.contains(staff.getId())).toList();
-	}
-
-	private Map<Long, Contract> accessibleActiveContractsByStaffId() {
-		Specification<Contract> accessibleActiveContracts = ProjectAccessSpecification.<Contract>onProject()
-			.and((root, query, cb) -> cb.equal(root.get("status").get("code"), ESTADO_ACTIVO));
-		return contractRepository.findAll(accessibleActiveContracts).stream()
-			.collect(Collectors.toMap(contract -> contract.getStaff().getId(), Function.identity(), (first, second) -> first));
+	private Map<Long, Contract> accessibleCurrentContractsByStaffId() {
+		Specification<Contract> accessibleCurrentContracts = ProjectAccessSpecification.<Contract>onProject()
+			.and(ContractPeriodSpecification.currentOn(LocalDate.now()));
+		return contractRepository.findAll(accessibleCurrentContracts).stream()
+			.collect(Collectors.toMap(contract -> contract.getStaff().getId(), Function.identity()));
 	}
 
 	private String resolverCentroCosto(Long staffId) {
-		return contractRepository.findByStaffIdAndStatus_Code(staffId, ESTADO_ACTIVO)
+		return contractPeriodPolicy.findCurrent(staffId)
 			.map(Contract::getProject)
 			.map(Project::getCostCenterCode)
 			.orElse(null);
@@ -318,11 +310,8 @@ public class StaffServiceImpl implements StaffService {
 	}
 
 	private Map<Long, String> resolverCentrosCostoEnLote(List<Long> staffIds) {
-		if (staffIds.isEmpty()) {
-			return Map.of();
-		}
-		return contractRepository.findActiveCostCentersByStaffIds(staffIds, ESTADO_ACTIVO).stream()
-			.collect(Collectors.toMap(StaffCostCenterProjection::getStaffId, StaffCostCenterProjection::getCostCenterCode));
+		return contractPeriodPolicy.findCurrentByStaffIds(staffIds).entrySet().stream()
+			.collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().getProject().getCostCenterCode()));
 	}
 
 	private Map<Long, LocalDate> resolverFechasIngresoEnLote(List<Long> staffIds) {

@@ -25,6 +25,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import com.promaty.rrhh.dto.contract.UpdateContractDto;
 import com.promaty.rrhh.entity.Contract;
 import com.promaty.rrhh.entity.ContractType;
+import com.promaty.rrhh.entity.Staff;
 import com.promaty.rrhh.exception.BusinessValidationException;
 import com.promaty.rrhh.repository.CompanyRepository;
 import com.promaty.rrhh.repository.ContractTypeRepository;
@@ -33,6 +34,7 @@ import com.promaty.rrhh.repository.MealTypeRepository;
 import com.promaty.rrhh.repository.ProjectRepository;
 import com.promaty.rrhh.repository.SiteRepository;
 import com.promaty.rrhh.repository.TransportTypeRepository;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 import com.promaty.security.JwtPrincipal;
 
 @ExtendWith(MockitoExtension.class)
@@ -41,6 +43,8 @@ class ContractValidationTest {
 	private static final Long PROYECTO_PROPIO = 1L;
 	private static final Long PROYECTO_AJENO = 2L;
 	private static final Long TIPO_INDEFINIDO = 4L;
+	private static final Long STAFF_ID = 8L;
+	private static final Long CONTRACT_ID = 1L;
 
 	@Mock
 	private ProjectRepository projectRepository;
@@ -56,6 +60,8 @@ class ContractValidationTest {
 	private MealTypeRepository mealTypeRepository;
 	@Mock
 	private TransportTypeRepository transportTypeRepository;
+	@Mock
+	private StaffContractPeriodPolicy contractPeriodPolicy;
 
 	private ContractValidation validation;
 
@@ -63,7 +69,7 @@ class ContractValidationTest {
 	void setUp() {
 		validation = new ContractValidation(
 			projectRepository, companyRepository, contractTypeRepository, jobTitleRepository,
-			siteRepository, mealTypeRepository, transportTypeRepository
+			siteRepository, mealTypeRepository, transportTypeRepository, contractPeriodPolicy
 		);
 		lenient().when(projectRepository.existsById(anyLong())).thenReturn(true);
 		lenient().when(companyRepository.existsById(anyLong())).thenReturn(true);
@@ -118,6 +124,16 @@ class ContractValidationTest {
 		assertThat(errores(contrato(LocalDate.now().plusDays(5)), dto)).containsKey("endDate");
 	}
 
+	@Test
+	void validateUpdate_periodConflictWithAnotherContract_putsPolicyMessageInStaffId() {
+		UpdateContractDto dto = dto(PROYECTO_PROPIO);
+		when(contractPeriodPolicy.findConflict(STAFF_ID, dto.getStartDate(), dto.getEndDate(), CONTRACT_ID))
+			.thenReturn(Optional.of(StaffContractPeriodPolicy.OVERLAP_MESSAGE));
+
+		assertThat(errores(contrato(LocalDate.now().plusDays(5)), dto))
+			.containsEntry("staffId", StaffContractPeriodPolicy.OVERLAP_MESSAGE);
+	}
+
 	private Map<String, String> errores(Contract contract, UpdateContractDto dto) {
 		return catchThrowableOfType(BusinessValidationException.class, () -> validation.validateUpdate(contract, dto))
 			.getErrorFields();
@@ -138,8 +154,11 @@ class ContractValidationTest {
 	}
 
 	private static Contract contrato(LocalDate startDate) {
+		Staff staff = new Staff();
+		staff.setId(STAFF_ID);
 		Contract contract = new Contract();
-		contract.setId(1L);
+		contract.setId(CONTRACT_ID);
+		contract.setStaff(staff);
 		contract.setStartDate(startDate);
 		return contract;
 	}

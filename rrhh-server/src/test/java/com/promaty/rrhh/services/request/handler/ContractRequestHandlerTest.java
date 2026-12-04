@@ -39,6 +39,7 @@ import com.promaty.rrhh.repository.PlatformStatusRepository;
 import com.promaty.rrhh.repository.SiteRepository;
 import com.promaty.rrhh.repository.StaffRepository;
 import com.promaty.rrhh.repository.TransportTypeRepository;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 import com.promaty.rrhh.services.holidayprovider.BusinessDayCalculator;
 import com.promaty.rrhh.services.rexplus.RexPlusClient;
 import com.promaty.rrhh.services.rexplus.RexSyncResult;
@@ -76,6 +77,8 @@ class ContractRequestHandlerTest {
 	private BusinessDayCalculator businessDayCalculator;
 	@Mock
 	private AttachmentService attachmentService;
+	@Mock
+	private StaffContractPeriodPolicy contractPeriodPolicy;
 
 	private ContractRequestHandler handler;
 
@@ -85,8 +88,29 @@ class ContractRequestHandlerTest {
 			new ObjectMapper().registerModule(new JavaTimeModule()),
 			contractRepository, staffRepository, companyRepository, contractTypeRepository,
 			jobTitleRepository, siteRepository, mealTypeRepository, transportTypeRepository,
-			platformStatusRepository, rexPlusClient, businessDayCalculator, attachmentService
+			platformStatusRepository, rexPlusClient, businessDayCalculator, attachmentService, contractPeriodPolicy
 		);
+	}
+
+	@Test
+	void applyDecision_hrValidationWithPeriodConflict_rejectsWithoutCallingRexPlus() {
+		Request request = new Request();
+		request.setEntityId(54L);
+		Staff staff = staffConEstado(estadoStaffConCodigo("PENDING_CONTRACT"));
+		staff.setId(2L);
+		Contract contract = new Contract();
+		contract.setId(54L);
+		contract.setStaff(staff);
+		contract.setStartDate(java.time.LocalDate.now());
+		when(contractRepository.findById(54L)).thenReturn(Optional.of(contract));
+		when(contractPeriodPolicy.findConflict(2L, contract.getStartDate(), null, 54L))
+			.thenReturn(Optional.of(StaffContractPeriodPolicy.OVERLAP_MESSAGE));
+
+		assertThatThrownBy(() -> handler.applyDecision(request, ApprovalLevel.HR, ApprovalDecision.APPROVED))
+			.isInstanceOf(BusinessValidationException.class)
+			.satisfies(ex -> assertThat(((BusinessValidationException) ex).getErrorFields())
+				.containsEntry("staffId", StaffContractPeriodPolicy.OVERLAP_MESSAGE));
+		verify(rexPlusClient, never()).syncContract(any());
 	}
 
 	@Test

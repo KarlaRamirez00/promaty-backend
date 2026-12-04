@@ -17,6 +17,7 @@ import com.promaty.rrhh.repository.MealTypeRepository;
 import com.promaty.rrhh.repository.ProjectRepository;
 import com.promaty.rrhh.repository.SiteRepository;
 import com.promaty.rrhh.repository.TransportTypeRepository;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 import com.promaty.rrhh.services.shared.CurrentUserProjectAccess;
 
 @Component
@@ -25,6 +26,7 @@ public class ContractValidation {
 	private static final String VALIDATION_MESSAGE = "La validacion fallo para uno o mas campos.";
 	private static final String CODE_FIXED_TERM = "F";
 	private static final String FIELD_PROJECT = "projectId";
+	private static final String FIELD_STAFF = "staffId";
 
 	private final ProjectRepository projectRepository;
 	private final CompanyRepository companyRepository;
@@ -33,6 +35,7 @@ public class ContractValidation {
 	private final SiteRepository siteRepository;
 	private final MealTypeRepository mealTypeRepository;
 	private final TransportTypeRepository transportTypeRepository;
+	private final StaffContractPeriodPolicy contractPeriodPolicy;
 
 	public ContractValidation(
 		ProjectRepository projectRepository,
@@ -41,7 +44,8 @@ public class ContractValidation {
 		JobTitleRepository jobTitleRepository,
 		SiteRepository siteRepository,
 		MealTypeRepository mealTypeRepository,
-		TransportTypeRepository transportTypeRepository
+		TransportTypeRepository transportTypeRepository,
+		StaffContractPeriodPolicy contractPeriodPolicy
 	) {
 		this.projectRepository = projectRepository;
 		this.companyRepository = companyRepository;
@@ -50,12 +54,15 @@ public class ContractValidation {
 		this.siteRepository = siteRepository;
 		this.mealTypeRepository = mealTypeRepository;
 		this.transportTypeRepository = transportTypeRepository;
+		this.contractPeriodPolicy = contractPeriodPolicy;
 	}
 
 	public void validateUpdate(Contract contract, UpdateContractDto dto) {
 		Map<String, String> errors = new LinkedHashMap<>();
 		collectProjectErrors(dto.getProjectId(), errors);
 		collectFieldErrors(dto, contract.getStartDate(), errors);
+		contractPeriodPolicy.findConflict(contract.getStaff().getId(), dto.getStartDate(), dto.getEndDate(), contract.getId())
+			.ifPresent(message -> errors.put(FIELD_STAFF, message));
 		if (!errors.isEmpty()) {
 			throw new BusinessValidationException(VALIDATION_MESSAGE, errors);
 		}

@@ -22,6 +22,7 @@ import com.promaty.rrhh.repository.NonRehireReasonRepository;
 import com.promaty.rrhh.repository.PlatformStatusRepository;
 import com.promaty.rrhh.repository.StaffRepository;
 import com.promaty.rrhh.repository.TerminationRepository;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 import com.promaty.rrhh.services.shared.attachment.AttachmentOwner;
 import com.promaty.rrhh.services.shared.attachment.AttachmentRules;
 import com.promaty.rrhh.services.shared.attachment.AttachmentService;
@@ -46,7 +47,6 @@ public class TerminationRequestHandler implements RequestHandler {
 	private static final String CODE_APPROVED = "APPROVED";
 	private static final String CODE_REJECTED = "REJECTED";
 	private static final String CODE_SYNC_ERROR = "SYNC_ERROR";
-	private static final String CODE_CONTRACT_ACTIVE = "ACTIVE";
 	private static final String CODE_CONTRACT_TERMINATED = "TERMINATED";
 	private static final String CODE_STAFF_BLOCKED = "BLOCKED";
 	private static final String CODE_STAFF_UNLINKED = "UNLINKED";
@@ -64,6 +64,7 @@ public class TerminationRequestHandler implements RequestHandler {
 	private final PlatformStatusRepository platformStatusRepository;
 	private final RexPlusClient rexPlusClient;
 	private final AttachmentService attachmentService;
+	private final StaffContractPeriodPolicy contractPeriodPolicy;
 
 	public TerminationRequestHandler(
 		ObjectMapper objectMapper,
@@ -74,7 +75,8 @@ public class TerminationRequestHandler implements RequestHandler {
 		TerminationRepository terminationRepository,
 		PlatformStatusRepository platformStatusRepository,
 		RexPlusClient rexPlusClient,
-		AttachmentService attachmentService
+		AttachmentService attachmentService,
+		StaffContractPeriodPolicy contractPeriodPolicy
 	) {
 		this.objectMapper = objectMapper;
 		this.staffRepository = staffRepository;
@@ -85,6 +87,7 @@ public class TerminationRequestHandler implements RequestHandler {
 		this.platformStatusRepository = platformStatusRepository;
 		this.rexPlusClient = rexPlusClient;
 		this.attachmentService = attachmentService;
+		this.contractPeriodPolicy = contractPeriodPolicy;
 	}
 
 	@Override
@@ -131,7 +134,7 @@ public class TerminationRequestHandler implements RequestHandler {
 		Termination termination = new Termination();
 		termination.setStaff(staffRepository.findById(datos.getStaffId())
 			.orElseThrow(() -> new ResourceNotFoundException("El colaborador indicado no existe.")));
-		termination.setContract(contractRepository.findByStaffIdAndStatus_Code(datos.getStaffId(), CODE_CONTRACT_ACTIVE)
+		termination.setContract(contractPeriodPolicy.findCurrent(datos.getStaffId())
 			.orElseThrow(() -> new ResourceNotFoundException("El colaborador no tiene un contrato activo.")));
 		termination.setProject(request.getProject());
 		termination.setTerminationDate(datos.getTerminationDate());

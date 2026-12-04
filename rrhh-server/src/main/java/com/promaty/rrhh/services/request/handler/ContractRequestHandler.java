@@ -1,6 +1,7 @@
 package com.promaty.rrhh.services.request.handler;
 
 import java.time.LocalDate;
+import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
@@ -16,6 +17,7 @@ import com.promaty.rrhh.entity.PlatformStatus;
 import com.promaty.rrhh.entity.Request;
 import com.promaty.rrhh.entity.RequestEntityType;
 import com.promaty.rrhh.entity.Staff;
+import com.promaty.rrhh.exception.BusinessValidationException;
 import com.promaty.rrhh.exception.ResourceNotFoundException;
 import com.promaty.rrhh.repository.CompanyRepository;
 import com.promaty.rrhh.repository.ContractRepository;
@@ -27,6 +29,7 @@ import com.promaty.rrhh.repository.SiteRepository;
 import com.promaty.rrhh.repository.StaffRepository;
 import com.promaty.rrhh.repository.TransportTypeRepository;
 import com.promaty.rrhh.services.contract.business.ContractAttachmentRules;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 import com.promaty.rrhh.services.holidayprovider.BusinessDayCalculator;
 import com.promaty.rrhh.services.rexplus.RexPlusClient;
 import com.promaty.rrhh.services.rexplus.RexSyncResult;
@@ -58,6 +61,8 @@ public class ContractRequestHandler implements RequestHandler {
 	private static final String PERMISO_VALIDAR = "contract.validate";
 	private static final String PERMISO_CREAR = "contract.create";
 	private static final String PERMISO_LEER = "contract.read";
+	private static final String VALIDATION_MESSAGE = "La validación falló para uno o más campos.";
+	private static final String FIELD_STAFF = "staffId";
 
 	private final ObjectMapper objectMapper;
 	private final ContractRepository contractRepository;
@@ -72,6 +77,7 @@ public class ContractRequestHandler implements RequestHandler {
 	private final RexPlusClient rexPlusClient;
 	private final BusinessDayCalculator businessDayCalculator;
 	private final AttachmentService attachmentService;
+	private final StaffContractPeriodPolicy contractPeriodPolicy;
 
 	public ContractRequestHandler(
 		ObjectMapper objectMapper,
@@ -86,7 +92,8 @@ public class ContractRequestHandler implements RequestHandler {
 		PlatformStatusRepository platformStatusRepository,
 		RexPlusClient rexPlusClient,
 		BusinessDayCalculator businessDayCalculator,
-		AttachmentService attachmentService
+		AttachmentService attachmentService,
+		StaffContractPeriodPolicy contractPeriodPolicy
 	) {
 		this.objectMapper = objectMapper;
 		this.contractRepository = contractRepository;
@@ -101,6 +108,7 @@ public class ContractRequestHandler implements RequestHandler {
 		this.rexPlusClient = rexPlusClient;
 		this.businessDayCalculator = businessDayCalculator;
 		this.attachmentService = attachmentService;
+		this.contractPeriodPolicy = contractPeriodPolicy;
 	}
 
 	@Override
@@ -210,12 +218,20 @@ public class ContractRequestHandler implements RequestHandler {
 	}
 
 	private void aplicarValidacionRrhh(Contract contract, Request request) {
+		requireNoPeriodConflict(contract);
 		if (superoPlazoLegal(contract.getStartDate(), contract.getContractType())) {
 			contract.setStatus(resolveEstado(CODE_LATE_REGISTRATION));
 			contractRepository.save(contract);
 			return;
 		}
 		syncAndActivate(contract, request);
+	}
+
+	private void requireNoPeriodConflict(Contract contract) {
+		contractPeriodPolicy.findConflict(contract.getStaff().getId(), contract.getStartDate(), contract.getEndDate(), contract.getId())
+			.ifPresent(message -> {
+				throw new BusinessValidationException(VALIDATION_MESSAGE, Map.of(FIELD_STAFF, message));
+			});
 	}
 
 	private void syncAndActivate(Contract contract, Request request) {

@@ -11,6 +11,7 @@ import com.promaty.rrhh.entity.AnnexTypeCode;
 import com.promaty.rrhh.entity.Contract;
 import com.promaty.rrhh.exception.ResourceNotFoundException;
 import com.promaty.rrhh.repository.ContractTypeRepository;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 
 @Component
 public class ConversionToIndefiniteRule implements AnnexChangeRule {
@@ -19,9 +20,11 @@ public class ConversionToIndefiniteRule implements AnnexChangeRule {
 	private static final String CODE_INDEFINITE = "I";
 
 	private final ContractTypeRepository contractTypeRepository;
+	private final StaffContractPeriodPolicy contractPeriodPolicy;
 
-	public ConversionToIndefiniteRule(ContractTypeRepository contractTypeRepository) {
+	public ConversionToIndefiniteRule(ContractTypeRepository contractTypeRepository, StaffContractPeriodPolicy contractPeriodPolicy) {
 		this.contractTypeRepository = contractTypeRepository;
+		this.contractPeriodPolicy = contractPeriodPolicy;
 	}
 
 	@Override
@@ -38,7 +41,10 @@ public class ConversionToIndefiniteRule implements AnnexChangeRule {
 	public void validate(AnnexChangeValues values, Contract contract, Map<String, String> errors) {
 		if (CODE_INDEFINITE.equals(contract.getContractType().getCode())) {
 			errors.put(FIELD_ANNEX_TYPE, "El contrato ya es indefinido.");
+			return;
 		}
+		contractPeriodPolicy.findConflict(contract.getStaff().getId(), contract.getStartDate(), null, contract.getId())
+			.ifPresent(message -> errors.put(FIELD_ANNEX_TYPE, message));
 	}
 
 	@Override

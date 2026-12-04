@@ -12,25 +12,23 @@ import com.promaty.rrhh.entity.Project;
 import com.promaty.rrhh.entity.Request;
 import com.promaty.rrhh.exception.BusinessValidationException;
 import com.promaty.rrhh.exception.ResourceNotFoundException;
-import com.promaty.rrhh.repository.ContractRepository;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 import com.promaty.rrhh.services.shared.CurrentUserId;
 
 @Component
 public class CreateRequestBuilder {
 
-	private static final String CODE_CONTRACT_ACTIVE = "ACTIVE";
-
 	private final RequestRelationsResolver relationsResolver;
-	private final ContractRepository contractRepository;
+	private final StaffContractPeriodPolicy contractPeriodPolicy;
 	private final ObjectMapper objectMapper;
 
 	public CreateRequestBuilder(
 		RequestRelationsResolver relationsResolver,
-		ContractRepository contractRepository,
+		StaffContractPeriodPolicy contractPeriodPolicy,
 		ObjectMapper objectMapper
 	) {
 		this.relationsResolver = relationsResolver;
-		this.contractRepository = contractRepository;
+		this.contractPeriodPolicy = contractPeriodPolicy;
 		this.objectMapper = objectMapper;
 	}
 
@@ -59,7 +57,7 @@ public class CreateRequestBuilder {
 	}
 
 	private Contract contratoActivoDelStaff(Long staffId) {
-		return contractRepository.findByStaffIdAndStatus_Code(staffId, CODE_CONTRACT_ACTIVE)
+		return contractPeriodPolicy.findCurrent(staffId)
 			.orElseThrow(() -> new ResourceNotFoundException("El colaborador no tiene un contrato activo."));
 	}
 

@@ -2,6 +2,7 @@ package com.promaty.rrhh.services.staff.business.builder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -123,7 +124,7 @@ class StaffQueryBuilderTest {
 	}
 
 	@Test
-	void fromFilters_conProjectId_filtraPorSubqueryDeContratoActivo() {
+	void fromFilters_conProjectId_filtraPorSubqueryDeContratoVigente() {
 		StaffFilterParams filtros = new StaffFilterParams();
 		filtros.setProjectId(240L);
 
@@ -152,7 +153,6 @@ class StaffQueryBuilderTest {
 		when(cb.equal(contractStatusCodePath, "ACTIVE")).thenReturn(statusEquals);
 		when(cb.equal(contractProjectIdPath, 240L)).thenReturn(projectEquals);
 		when(subquery.select(contractStaffIdPath)).thenReturn(subquery);
-		when(subquery.where(statusEquals, projectEquals)).thenReturn(subquery);
 		when(root.<Long>get("id")).thenReturn(staffIdPath);
 		when(staffIdPath.in(subquery)).thenReturn(inPredicate);
 		ArgumentCaptor<Predicate[]> captor = ArgumentCaptor.forClass(Predicate[].class);
@@ -161,6 +161,8 @@ class StaffQueryBuilderTest {
 		Predicate resultado = StaffQueryBuilder.fromFilters(filtros).toPredicate(root, query, cb);
 
 		assertThat(resultado).isEqualTo(combinado);
+		assertThat(captor.getAllValues().get(0)).startsWith(statusEquals);
 		assertThat(captor.getValue()).containsExactly(inPredicate);
+		verify(subquery).where(combinado, projectEquals);
 	}
 }

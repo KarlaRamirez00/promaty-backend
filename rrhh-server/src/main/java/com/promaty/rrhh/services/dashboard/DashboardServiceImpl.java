@@ -40,6 +40,7 @@ import com.promaty.rrhh.repository.RequestRepository;
 import com.promaty.rrhh.repository.StaffRepository;
 import com.promaty.rrhh.repository.TerminationRepository;
 import com.promaty.rrhh.services.contract.business.builder.ContractExpirationSpecification;
+import com.promaty.rrhh.services.contract.business.builder.ContractPeriodSpecification;
 import com.promaty.rrhh.services.dashboard.business.DashboardScope;
 import com.promaty.rrhh.services.dashboard.business.ProjectProgressCalculator;
 import com.promaty.rrhh.services.dashboard.business.mapper.DashboardMapper;
@@ -112,7 +113,7 @@ public class DashboardServiceImpl implements DashboardService {
 		DashboardSummaryDto summary = new DashboardSummaryDto();
 		summary.setPendingRequests(resolvePendingRequests(scope, authorities));
 		if (authorities.contains(PERMISSION_STAFF_READ)) {
-			summary.setActiveStaff(countContracts(scope, hasStatus(CODE_ACTIVE)));
+			summary.setActiveStaff(countContracts(scope, ContractPeriodSpecification.currentOn(today)));
 			summary.setBlockedStaff(countBlockedStaff(scope));
 		}
 		if (authorities.contains(PERMISSION_CONTRACT_READ)) {
@@ -129,7 +130,7 @@ public class DashboardServiceImpl implements DashboardService {
 	public List<BirthdayDto> listBirthdays(Long projectId, Integer month) {
 		DashboardScope scope = DashboardScope.of(projectId);
 		Specification<Contract> specification = scope.<Contract>onProject()
-			.and(hasStatus(CODE_ACTIVE))
+			.and(ContractPeriodSpecification.currentOn(LocalDate.now(BUSINESS_ZONE)))
 			.and(staffBirthdayInMonth(resolveBirthdayMonth(month)))
 			.and(fetchingStaffAndProject());
 		return contractRepository.findAll(specification).stream()

@@ -12,6 +12,7 @@ import com.promaty.rrhh.dto.termination.TerminationDateRangeDto;
 import com.promaty.rrhh.entity.Afp;
 import com.promaty.rrhh.entity.Bank;
 import com.promaty.rrhh.entity.Comuna;
+import com.promaty.rrhh.entity.Contract;
 import com.promaty.rrhh.entity.EducationLevel;
 import com.promaty.rrhh.entity.HealthSystem;
 import com.promaty.rrhh.entity.MaritalStatus;
@@ -20,7 +21,6 @@ import com.promaty.rrhh.entity.Provincia;
 import com.promaty.rrhh.entity.Region;
 import com.promaty.rrhh.entity.RegisteredSex;
 import com.promaty.rrhh.entity.Staff;
-import com.promaty.rrhh.repository.projection.StaffActiveContractDateRangeProjection;
 import com.promaty.rrhh.services.termination.business.TerminationDateRangeCalculator;
 
 public final class StaffMapper {
@@ -97,10 +97,10 @@ public final class StaffMapper {
 
 	public static StaffTerminationSelectorOptionDto toTerminationSelectorOptionDto(
 		Staff staff,
-		StaffActiveContractDateRangeProjection rangoContratoActivo
+		Contract currentContract
 	) {
 		TerminationDateRangeDto rango = TerminationDateRangeCalculator.calculate(
-			rangoContratoActivo.getStartDate(), rangoContratoActivo.getEndDate()
+			currentContract.getStartDate(), currentContract.getEndDate()
 		);
 		return new StaffTerminationSelectorOptionDto(
 			staff.getId(),

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,15 +21,21 @@ import com.promaty.rrhh.entity.Annex;
 import com.promaty.rrhh.entity.AnnexTypeCode;
 import com.promaty.rrhh.entity.Contract;
 import com.promaty.rrhh.entity.ContractType;
+import com.promaty.rrhh.entity.Staff;
 import com.promaty.rrhh.repository.AnnexRepository;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 
 @ExtendWith(MockitoExtension.class)
 class ContractExtensionRuleTest {
 
+	private static final LocalDate INICIO = LocalDate.of(2026, 7, 1);
 	private static final LocalDate TERMINO_ACTUAL = LocalDate.of(2026, 12, 31);
+	private static final Long STAFF_ID = 9L;
 
 	@Mock
 	private AnnexRepository annexRepository;
+	@Mock
+	private StaffContractPeriodPolicy contractPeriodPolicy;
 
 	@InjectMocks
 	private ContractExtensionRule rule;
@@ -71,6 +78,17 @@ class ContractExtensionRuleTest {
 	}
 
 	@Test
+	void validate_newEndDateCollidesWithAnotherContract_putsPolicyMessageInNewEndDate() {
+		LocalDate nuevaFecha = TERMINO_ACTUAL.plusMonths(3);
+		when(contractPeriodPolicy.findConflict(STAFF_ID, INICIO, nuevaFecha, 1L))
+			.thenReturn(Optional.of(StaffContractPeriodPolicy.OVERLAP_MESSAGE));
+
+		Map<String, String> errores = validar(contratoConTipo("F"), nuevaFecha, false);
+
+		assertThat(errores).containsEntry("newEndDate", StaffContractPeriodPolicy.OVERLAP_MESSAGE);
+	}
+
+	@Test
 	void apply_guardaElTerminoAnteriorYMueveElDelContrato() {
 		Contract contract = contratoConTipo("F");
 		Annex annex = new Annex();
@@ -100,9 +118,13 @@ class ContractExtensionRuleTest {
 	private Contract contratoConTipo(String code) {
 		ContractType type = new ContractType();
 		type.setCode(code);
+		Staff staff = new Staff();
+		staff.setId(STAFF_ID);
 		Contract contract = new Contract();
 		contract.setId(1L);
+		contract.setStaff(staff);
 		contract.setContractType(type);
+		contract.setStartDate(INICIO);
 		contract.setEndDate(TERMINO_ACTUAL);
 		return contract;
 	}

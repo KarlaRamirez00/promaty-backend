@@ -5,6 +5,7 @@ import java.util.List;
 
 import com.promaty.rrhh.entity.Contract;
 import com.promaty.rrhh.entity.Staff;
+import com.promaty.rrhh.services.contract.business.builder.ContractPeriodSpecification;
 import com.promaty.rrhh.services.shared.sort.SortExpression;
 import com.promaty.rrhh.services.shared.sort.SortableField;
 import com.promaty.rrhh.services.shared.sort.StaffSortPaths;
@@ -64,7 +65,7 @@ public enum StaffSortField implements SortableField<Staff> {
 		subquery.select(cb.greatest(contract.get("project").<String>get("costCenterCode")))
 			.where(
 				cb.equal(contract.get(STAFF), staff),
-				cb.equal(contract.get(STATUS).get(CODE), Contract.STATUS_CODE_ACTIVE)
+				ContractPeriodSpecification.currentPredicate(contract, cb, LocalDate.now())
 			);
 		return List.of(subquery);
 	}

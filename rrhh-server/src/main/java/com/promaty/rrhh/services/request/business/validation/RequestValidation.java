@@ -19,12 +19,12 @@ import com.promaty.rrhh.entity.NonRehireReason;
 import com.promaty.rrhh.entity.RequestAction;
 import com.promaty.rrhh.entity.RequestEntityType;
 import com.promaty.rrhh.exception.BusinessValidationException;
-import com.promaty.rrhh.repository.ContractRepository;
 import com.promaty.rrhh.repository.LegalTerminationCauseRepository;
 import com.promaty.rrhh.repository.NonRehireReasonRepository;
 import com.promaty.rrhh.repository.StaffRepository;
 import com.promaty.rrhh.repository.TerminationRepository;
 import com.promaty.rrhh.services.annex.business.validation.AnnexValidation;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 import com.promaty.rrhh.services.contract.business.validation.ContractValidation;
 import com.promaty.rrhh.services.request.handler.RequestHandlerRegistry;
 import com.promaty.rrhh.services.shared.CurrentUserAuthorities;
@@ -37,11 +37,10 @@ public class RequestValidation {
 
 	private static final String MENSAJE_VALIDACION = "La validacion fallo para uno o mas campos.";
 	private static final String STAFF_NOT_FOUND = "El colaborador indicado no existe.";
-	private static final String CODE_CONTRACT_ACTIVE = "ACTIVE";
 	private static final List<String> CODES_FINIQUITO_PENDIENTE = List.of("PENDING_APPROVAL", "PENDING_VALIDATION");
 
 	private final StaffRepository staffRepository;
-	private final ContractRepository contractRepository;
+	private final StaffContractPeriodPolicy contractPeriodPolicy;
 	private final LegalTerminationCauseRepository legalTerminationCauseRepository;
 	private final NonRehireReasonRepository nonRehireReasonRepository;
 	private final TerminationRepository terminationRepository;
@@ -51,7 +50,7 @@ public class RequestValidation {
 
 	public RequestValidation(
 		StaffRepository staffRepository,
-		ContractRepository contractRepository,
+		StaffContractPeriodPolicy contractPeriodPolicy,
 		LegalTerminationCauseRepository legalTerminationCauseRepository,
 		NonRehireReasonRepository nonRehireReasonRepository,
 		TerminationRepository terminationRepository,
@@ -60,7 +59,7 @@ public class RequestValidation {
 		ContractValidation contractValidation
 	) {
 		this.staffRepository = staffRepository;
-		this.contractRepository = contractRepository;
+		this.contractPeriodPolicy = contractPeriodPolicy;
 		this.legalTerminationCauseRepository = legalTerminationCauseRepository;
 		this.nonRehireReasonRepository = nonRehireReasonRepository;
 		this.terminationRepository = terminationRepository;
@@ -136,7 +135,7 @@ public class RequestValidation {
 			errores.put("staffId", STAFF_NOT_FOUND);
 		}
 		contractValidation.collectFieldErrors(datos, null, errores);
-		validarStaffSinContratoActivo(errores, datos);
+		collectPeriodConflict(errores, datos);
 		validateStaffHireable(errores, datos);
 	}
 
@@ -148,11 +147,12 @@ public class RequestValidation {
 			.ifPresent(staff -> StaffEligibility.collectHiringErrors(staff, errores));
 	}
 
-	private void validarStaffSinContratoActivo(Map<String, String> errores, ContractPendingDataDto datos) {
-		if (datos.getStaffId() != null
-			&& contractRepository.findByStaffIdAndStatus_Code(datos.getStaffId(), CODE_CONTRACT_ACTIVE).isPresent()) {
-			errores.put("staffId", "El colaborador ya tiene un contrato activo.");
+	private void collectPeriodConflict(Map<String, String> errores, ContractPendingDataDto datos) {
+		if (datos.getStaffId() == null || datos.getStartDate() == null) {
+			return;
 		}
+		contractPeriodPolicy.findConflict(datos.getStaffId(), datos.getStartDate(), datos.getEndDate(), null)
+			.ifPresent(message -> errores.put("staffId", message));
 	}
 
 	private void validarSolicitudDeFiniquito(CreateRequestDto dto, Map<String, String> errores) {
@@ -183,7 +183,7 @@ public class RequestValidation {
 			errores.put("staffId", STAFF_NOT_FOUND);
 			return null;
 		}
-		Optional<Contract> contratoActivo = contractRepository.findByStaffIdAndStatus_Code(datos.getStaffId(), CODE_CONTRACT_ACTIVE);
+		Optional<Contract> contratoActivo = contractPeriodPolicy.findCurrent(datos.getStaffId());
 		if (contratoActivo.isEmpty()) {
 			errores.put("staffId", "El colaborador no tiene un contrato activo.");
 			return null;

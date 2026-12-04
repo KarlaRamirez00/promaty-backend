@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -51,9 +51,8 @@ import com.promaty.rrhh.entity.Staff;
 import com.promaty.rrhh.exception.ResourceNotFoundException;
 import com.promaty.rrhh.repository.ContractRepository;
 import com.promaty.rrhh.repository.StaffRepository;
-import com.promaty.rrhh.repository.projection.StaffActiveContractDateRangeProjection;
 import com.promaty.rrhh.repository.projection.StaffContractStartDateProjection;
-import com.promaty.rrhh.repository.projection.StaffCostCenterProjection;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 import com.promaty.rrhh.repository.UploadedFileRepository;
 import com.promaty.rrhh.services.shared.ActionsResolver;
 import com.promaty.rrhh.services.shared.FileStorageService;
@@ -83,6 +82,8 @@ class StaffServiceImplTest {
 	private UploadedFileRepository uploadedFileRepository;
 	@Mock
 	private FileStorageService fileStorageService;
+	@Mock
+	private StaffContractPeriodPolicy contractPeriodPolicy;
 
 	@InjectMocks
 	private StaffServiceImpl service;
@@ -135,7 +136,7 @@ class StaffServiceImplTest {
 		bloqueado.setName("Bloqueado");
 		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.of(existente));
 		when(relationsResolver.resolveStatus(99L)).thenReturn(bloqueado);
-		when(contractRepository.findByStaffIdAndStatus_Code(1L, "ACTIVE")).thenReturn(Optional.empty());
+		when(contractPeriodPolicy.findCurrent(1L)).thenReturn(Optional.empty());
 		when(staffRepository.save(existente)).thenReturn(existente);
 
 		StaffDetailDto detalle = service.updateStaffStatus(1L, dto);
@@ -157,7 +158,7 @@ class StaffServiceImplTest {
 		activo.setName("Activo");
 		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.of(existente));
 		when(relationsResolver.resolveStatus(11L)).thenReturn(activo);
-		when(contractRepository.findByStaffIdAndStatus_Code(1L, "ACTIVE")).thenReturn(Optional.empty());
+		when(contractPeriodPolicy.findCurrent(1L)).thenReturn(Optional.empty());
 		when(staffRepository.save(existente)).thenReturn(existente);
 
 		StaffDetailDto detalle = service.updateStaffStatus(1L, dto);
@@ -176,7 +177,7 @@ class StaffServiceImplTest {
 	@Test
 	void getStaffDetail_sinContratoActivo_costCenterCodeEsNulo() {
 		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.of(staffCompleto()));
-		when(contractRepository.findByStaffIdAndStatus_Code(1L, "ACTIVE")).thenReturn(Optional.empty());
+		when(contractPeriodPolicy.findCurrent(1L)).thenReturn(Optional.empty());
 
 		StaffDetailDto detalle = service.getStaffDetail(1L);
 
@@ -193,7 +194,7 @@ class StaffServiceImplTest {
 		project.setCostCenterCode("00824");
 		Contract contrato = new Contract();
 		contrato.setProject(project);
-		when(contractRepository.findByStaffIdAndStatus_Code(1L, "ACTIVE")).thenReturn(Optional.of(contrato));
+		when(contractPeriodPolicy.findCurrent(1L)).thenReturn(Optional.of(contrato));
 
 		StaffDetailDto detalle = service.getStaffDetail(1L);
 
@@ -203,7 +204,7 @@ class StaffServiceImplTest {
 	@Test
 	void getStaffDetail_conContratoRechazado_hireDateEsNulo() {
 		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.of(staffCompleto()));
-		when(contractRepository.findByStaffIdAndStatus_Code(1L, "ACTIVE")).thenReturn(Optional.empty());
+		when(contractPeriodPolicy.findCurrent(1L)).thenReturn(Optional.empty());
 		when(contractRepository.findFirstByStaffIdAndStatus_CodeInOrderByStartDateDesc(1L, List.of("ACTIVE", "EXPIRED", "ANNULLED", "TERMINATED")))
 			.thenReturn(Optional.empty());
 
@@ -215,7 +216,7 @@ class StaffServiceImplTest {
 	@Test
 	void getStaffDetail_conContratoQueLlegoAActive_resuelveHireDate() {
 		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.of(staffCompleto()));
-		when(contractRepository.findByStaffIdAndStatus_Code(1L, "ACTIVE")).thenReturn(Optional.empty());
+		when(contractPeriodPolicy.findCurrent(1L)).thenReturn(Optional.empty());
 		Contract contratoVencido = new Contract();
 		contratoVencido.setStartDate(LocalDate.of(2025, 6, 1));
 		when(contractRepository.findFirstByStaffIdAndStatus_CodeInOrderByStartDateDesc(1L, List.of("ACTIVE", "EXPIRED", "ANNULLED", "TERMINATED")))
@@ -263,12 +264,9 @@ class StaffServiceImplTest {
 	void listSelectorOptionsForTermination_delegaEnRepositoryYMapeaNombreCompletoConRangoDeFechas() {
 		Staff staff = staffCompleto();
 		when(staffRepository.findWithActiveContractForTerminationSelector("ACTIVE")).thenReturn(List.of(staff));
-		when(contractRepository.findAll(any(Specification.class))).thenReturn(List.of(contratoDe(staff)));
-		StaffActiveContractDateRangeProjection rango = mock(StaffActiveContractDateRangeProjection.class);
-		when(rango.getStaffId()).thenReturn(1L);
-		when(rango.getStartDate()).thenReturn(LocalDate.of(2025, 6, 1));
-		when(rango.getEndDate()).thenReturn(null);
-		when(contractRepository.findActiveContractDateRangesByStaffIds(List.of(1L), "ACTIVE")).thenReturn(List.of(rango));
+		Contract vigente = contratoDe(staff);
+		vigente.setStartDate(LocalDate.of(2025, 6, 1));
+		when(contractRepository.findAll(any(Specification.class))).thenReturn(List.of(vigente));
 
 		List<StaffTerminationSelectorOptionDto> opciones = service.listSelectorOptionsForTermination();
 
@@ -325,8 +323,8 @@ class StaffServiceImplTest {
 
 		when(staffRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), eq(pageable)))
 			.thenReturn(pagina);
-		when(contractRepository.findActiveCostCentersByStaffIds(List.of(1L, 2L), "ACTIVE"))
-			.thenReturn(List.of(costCenterProjection(1L, "00824")));
+		when(contractPeriodPolicy.findCurrentByStaffIds(List.of(1L, 2L)))
+			.thenReturn(Map.of(1L, contratoEnCentroDeCosto(staff1, "00824")));
 		when(contractRepository.findStartDatesByStaffIds(List.of(1L, 2L), List.of("ACTIVE", "EXPIRED", "ANNULLED", "TERMINATED")))
 			.thenReturn(List.of(
 				startDateProjection(2L, LocalDate.of(2025, 3, 1)),
@@ -340,7 +338,7 @@ class StaffServiceImplTest {
 		assertThat(contenido.get(0).getHireDate()).isNull();
 		assertThat(contenido.get(1).getCostCenterCode()).isNull();
 		assertThat(contenido.get(1).getHireDate()).isEqualTo(LocalDate.of(2026, 1, 10));
-		verify(contractRepository, org.mockito.Mockito.times(1)).findActiveCostCentersByStaffIds(List.of(1L, 2L), "ACTIVE");
+		verify(contractPeriodPolicy, org.mockito.Mockito.times(1)).findCurrentByStaffIds(List.of(1L, 2L));
 		verify(contractRepository, org.mockito.Mockito.times(1))
 			.findStartDatesByStaffIds(List.of(1L, 2L), List.of("ACTIVE", "EXPIRED", "ANNULLED", "TERMINATED"));
 	}
@@ -353,18 +351,12 @@ class StaffServiceImplTest {
 		return status;
 	}
 
-	private StaffCostCenterProjection costCenterProjection(Long staffId, String costCenterCode) {
-		return new StaffCostCenterProjection() {
-			@Override
-			public Long getStaffId() {
-				return staffId;
-			}
-
-			@Override
-			public String getCostCenterCode() {
-				return costCenterCode;
-			}
-		};
+	private static Contract contratoEnCentroDeCosto(Staff staff, String costCenterCode) {
+		Project project = new Project();
+		project.setCostCenterCode(costCenterCode);
+		Contract contract = contratoDe(staff);
+		contract.setProject(project);
+		return contract;
 	}
 
 	private StaffContractStartDateProjection startDateProjection(Long staffId, LocalDate startDate) {

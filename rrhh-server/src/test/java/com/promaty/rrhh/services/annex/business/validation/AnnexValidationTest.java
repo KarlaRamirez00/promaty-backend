@@ -40,7 +40,7 @@ import com.promaty.rrhh.entity.Termination;
 import com.promaty.rrhh.exception.BusinessValidationException;
 import com.promaty.rrhh.repository.AnnexRepository;
 import com.promaty.rrhh.repository.AnnexTypeRepository;
-import com.promaty.rrhh.repository.ContractRepository;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 import com.promaty.rrhh.repository.StaffRepository;
 import com.promaty.rrhh.repository.TerminationRepository;
 import com.promaty.rrhh.services.annex.business.change.AnnexChangeRuleRegistry;
@@ -58,7 +58,7 @@ class AnnexValidationTest {
 	@Mock
 	private StaffRepository staffRepository;
 	@Mock
-	private ContractRepository contractRepository;
+	private StaffContractPeriodPolicy contractPeriodPolicy;
 	@Mock
 	private AnnexTypeRepository annexTypeRepository;
 	@Mock
@@ -71,7 +71,7 @@ class AnnexValidationTest {
 	@BeforeEach
 	void setUp() {
 		validation = new AnnexValidation(
-			staffRepository, contractRepository, annexTypeRepository, annexRepository, terminationRepository,
+			staffRepository, contractPeriodPolicy, annexTypeRepository, annexRepository, terminationRepository,
 			new AnnexChangeRuleRegistry(List.of(new SalaryIncreaseRule()))
 		);
 		authenticateWithProjects(List.of(PROJECT_ID));
@@ -157,7 +157,7 @@ class AnnexValidationTest {
 	@Test
 	void collectCreateErrors_colaboradorSinContratoActivo_loRechaza() {
 		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.of(staffConEstado(estado("ACTIVE"))));
-		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.empty());
+		when(contractPeriodPolicy.findCurrent(STAFF_ID)).thenReturn(Optional.empty());
 
 		assertThat(errores(dtoValido())).containsEntry("staffId", "El colaborador no tiene un contrato activo.");
 	}
@@ -233,7 +233,7 @@ class AnnexValidationTest {
 
 	private void escenarioValido(PlatformStatus estadoStaff) {
 		when(staffRepository.findOne(any(Specification.class))).thenReturn(Optional.of(staffConEstado(estadoStaff)));
-		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.of(contratoActivo()));
+		when(contractPeriodPolicy.findCurrent(STAFF_ID)).thenReturn(Optional.of(contratoActivo()));
 		lenient().when(annexRepository.existsByContract_IdAndStatus_CodeIn(eq(10L), any())).thenReturn(false);
 		lenient().when(terminationRepository.findByContract_IdAndStatus_CodeIn(eq(10L), any())).thenReturn(List.of());
 		lenient().when(annexTypeRepository.findById(ANNEX_TYPE_ID)).thenReturn(Optional.of(tipoAumentoDeSueldo()));

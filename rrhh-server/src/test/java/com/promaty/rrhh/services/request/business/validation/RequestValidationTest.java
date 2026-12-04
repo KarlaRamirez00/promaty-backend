@@ -42,7 +42,6 @@ import com.promaty.rrhh.entity.Staff;
 import com.promaty.rrhh.entity.Termination;
 import com.promaty.rrhh.exception.BusinessValidationException;
 import com.promaty.rrhh.repository.CompanyRepository;
-import com.promaty.rrhh.repository.ContractRepository;
 import com.promaty.rrhh.repository.ContractTypeRepository;
 import com.promaty.rrhh.repository.JobTitleRepository;
 import com.promaty.rrhh.repository.LegalTerminationCauseRepository;
@@ -55,6 +54,7 @@ import com.promaty.rrhh.repository.TerminationRepository;
 import com.promaty.rrhh.repository.TransportTypeRepository;
 import com.promaty.rrhh.services.annex.business.validation.AnnexValidation;
 import com.promaty.security.JwtPrincipal;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 import com.promaty.rrhh.services.contract.business.validation.ContractValidation;
 import com.promaty.rrhh.services.request.handler.RequestHandler;
 import com.promaty.rrhh.services.request.handler.RequestHandlerRegistry;
@@ -92,7 +92,7 @@ class RequestValidationTest {
 	@Mock
 	private TransportTypeRepository transportTypeRepository;
 	@Mock
-	private ContractRepository contractRepository;
+	private StaffContractPeriodPolicy contractPeriodPolicy;
 	@Mock
 	private LegalTerminationCauseRepository legalTerminationCauseRepository;
 	@Mock
@@ -110,10 +110,10 @@ class RequestValidationTest {
 	void autenticarConPermisosDeCreacion() {
 		ContractValidation contractValidation = new ContractValidation(
 			projectRepository, companyRepository, contractTypeRepository, jobTitleRepository,
-			siteRepository, mealTypeRepository, transportTypeRepository
+			siteRepository, mealTypeRepository, transportTypeRepository, contractPeriodPolicy
 		);
 		requestValidation = new RequestValidation(
-			staffRepository, contractRepository, legalTerminationCauseRepository,
+			staffRepository, contractPeriodPolicy, legalTerminationCauseRepository,
 			nonRehireReasonRepository, terminationRepository, handlerRegistry, annexValidation, contractValidation
 		);
 		lenient().when(handlerRegistry.get(RequestEntityType.CONTRACT)).thenReturn(contractHandler);
@@ -257,15 +257,17 @@ class RequestValidationTest {
 	}
 
 	@Test
-	void validateCreate_conStaffConContratoActivo_lanzaErrorEnStaffId() {
+	void validateCreate_periodConflict_putsPolicyMessageInStaffId() {
 		todasLasFkExisten();
-		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE"))
-			.thenReturn(Optional.of(new Contract()));
+		CreateRequestDto dto = dtoValido();
+		ContractPendingDataDto data = dto.getContractData();
+		when(contractPeriodPolicy.findConflict(STAFF_ID, data.getStartDate(), data.getEndDate(), null))
+			.thenReturn(Optional.of(StaffContractPeriodPolicy.OVERLAP_MESSAGE));
 
-		assertThatThrownBy(() -> requestValidation.validateCreate(dtoValido()))
+		assertThatThrownBy(() -> requestValidation.validateCreate(dto))
 			.isInstanceOf(BusinessValidationException.class)
 			.satisfies(ex -> assertThat(((BusinessValidationException) ex).getErrorFields())
-				.containsKey("staffId"));
+				.containsEntry("staffId", StaffContractPeriodPolicy.OVERLAP_MESSAGE));
 	}
 
 	@Test
@@ -310,7 +312,7 @@ class RequestValidationTest {
 	@Test
 	void validateCreate_finiquitoConDatosValidos_noLanzaExcepcion() {
 		Contract contratoActivo = contratoActivo();
-		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.of(contratoActivo));
+		when(contractPeriodPolicy.findCurrent(STAFF_ID)).thenReturn(Optional.of(contratoActivo));
 		lenient().when(staffRepository.exists(any(Specification.class))).thenReturn(true);
 		lenient().when(legalTerminationCauseRepository.findById(10L)).thenReturn(Optional.of(causaLegalActiva()));
 		lenient().when(terminationRepository.findByContract_IdAndStatus_CodeIn(any(), any())).thenReturn(List.of());
@@ -335,7 +337,7 @@ class RequestValidationTest {
 			jefeDeObraCon(List.of(99L)), null, List.of(new SimpleGrantedAuthority("termination.create"))
 		));
 		when(staffRepository.exists(any(Specification.class))).thenReturn(true);
-		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.of(contratoActivo()));
+		when(contractPeriodPolicy.findCurrent(STAFF_ID)).thenReturn(Optional.of(contratoActivo()));
 		lenient().when(legalTerminationCauseRepository.findById(10L)).thenReturn(Optional.of(causaLegalActiva()));
 		lenient().when(terminationRepository.findByContract_IdAndStatus_CodeIn(any(), any())).thenReturn(List.of());
 
@@ -360,7 +362,7 @@ class RequestValidationTest {
 	@Test
 	void validateCreate_finiquitoStaffSinContratoActivo_lanzaErrorEnStaffId() {
 		when(staffRepository.exists(any(Specification.class))).thenReturn(true);
-		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.empty());
+		when(contractPeriodPolicy.findCurrent(STAFF_ID)).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> requestValidation.validateCreate(dtoFiniquitoValido()))
 			.isInstanceOf(BusinessValidationException.class)
@@ -370,7 +372,7 @@ class RequestValidationTest {
 
 	@Test
 	void validateCreate_finiquitoCausaLegalInexistente_lanzaErrorEnLegalTerminationCauseId() {
-		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.of(contratoActivo()));
+		when(contractPeriodPolicy.findCurrent(STAFF_ID)).thenReturn(Optional.of(contratoActivo()));
 		lenient().when(staffRepository.exists(any(Specification.class))).thenReturn(true);
 		when(legalTerminationCauseRepository.findById(10L)).thenReturn(Optional.empty());
 		lenient().when(terminationRepository.findByContract_IdAndStatus_CodeIn(any(), any())).thenReturn(List.of());
@@ -383,7 +385,7 @@ class RequestValidationTest {
 
 	@Test
 	void validateCreate_finiquitoDefinitivoSinMotivoDeNoRecontratacion_lanzaErrorEnNonRehireReasonId() {
-		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.of(contratoActivo()));
+		when(contractPeriodPolicy.findCurrent(STAFF_ID)).thenReturn(Optional.of(contratoActivo()));
 		lenient().when(staffRepository.exists(any(Specification.class))).thenReturn(true);
 		lenient().when(legalTerminationCauseRepository.findById(10L)).thenReturn(Optional.of(causaLegalActiva()));
 		lenient().when(terminationRepository.findByContract_IdAndStatus_CodeIn(any(), any())).thenReturn(List.of());
@@ -400,7 +402,7 @@ class RequestValidationTest {
 
 	@Test
 	void validateCreate_finiquitoNoDefinitivoConMotivoDeNoRecontratacion_lanzaErrorEnNonRehireReasonId() {
-		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.of(contratoActivo()));
+		when(contractPeriodPolicy.findCurrent(STAFF_ID)).thenReturn(Optional.of(contratoActivo()));
 		lenient().when(staffRepository.exists(any(Specification.class))).thenReturn(true);
 		lenient().when(legalTerminationCauseRepository.findById(10L)).thenReturn(Optional.of(causaLegalActiva()));
 		lenient().when(terminationRepository.findByContract_IdAndStatus_CodeIn(any(), any())).thenReturn(List.of());
@@ -417,7 +419,7 @@ class RequestValidationTest {
 
 	@Test
 	void validateCreate_finiquitoConFechaMuyRetroactiva_lanzaErrorEnTerminationDate() {
-		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.of(contratoActivo()));
+		when(contractPeriodPolicy.findCurrent(STAFF_ID)).thenReturn(Optional.of(contratoActivo()));
 		lenient().when(staffRepository.exists(any(Specification.class))).thenReturn(true);
 		lenient().when(legalTerminationCauseRepository.findById(10L)).thenReturn(Optional.of(causaLegalActiva()));
 		lenient().when(terminationRepository.findByContract_IdAndStatus_CodeIn(any(), any())).thenReturn(List.of());
@@ -435,7 +437,7 @@ class RequestValidationTest {
 	void validateCreate_finiquitoConFiniquitoYaPendienteParaElContrato_lanzaErrorEnStaffId() {
 		Contract contratoActivo = contratoActivo();
 		contratoActivo.setId(99L);
-		when(contractRepository.findByStaffIdAndStatus_Code(STAFF_ID, "ACTIVE")).thenReturn(Optional.of(contratoActivo));
+		when(contractPeriodPolicy.findCurrent(STAFF_ID)).thenReturn(Optional.of(contratoActivo));
 		lenient().when(staffRepository.exists(any(Specification.class))).thenReturn(true);
 		lenient().when(legalTerminationCauseRepository.findById(10L)).thenReturn(Optional.of(causaLegalActiva()));
 		when(terminationRepository.findByContract_IdAndStatus_CodeIn(99L, List.of("PENDING_APPROVAL", "PENDING_VALIDATION")))
@@ -495,7 +497,7 @@ class RequestValidationTest {
 		lenient().when(siteRepository.existsById(SITE_ID)).thenReturn(true);
 		lenient().when(contractTypeRepository.findById(CONTRACT_TYPE_ID))
 			.thenReturn(Optional.of(contractTypeIndefinido()));
-		lenient().when(contractRepository.findByStaffIdAndStatus_Code(any(), any())).thenReturn(Optional.empty());
+		lenient().when(contractPeriodPolicy.findCurrent(any())).thenReturn(Optional.empty());
 	}
 
 	private ContractType contractTypeIndefinido() {

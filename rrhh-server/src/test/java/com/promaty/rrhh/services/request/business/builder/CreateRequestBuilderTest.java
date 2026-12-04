@@ -28,7 +28,7 @@ import com.promaty.rrhh.entity.Project;
 import com.promaty.rrhh.entity.Request;
 import com.promaty.rrhh.entity.RequestAction;
 import com.promaty.rrhh.entity.RequestEntityType;
-import com.promaty.rrhh.repository.ContractRepository;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 import com.promaty.security.JwtPrincipal;
 
 @ExtendWith(MockitoExtension.class)
@@ -38,7 +38,7 @@ class CreateRequestBuilderTest {
 	private RequestRelationsResolver relationsResolver;
 
 	@Mock
-	private ContractRepository contractRepository;
+	private StaffContractPeriodPolicy contractPeriodPolicy;
 
 	private CreateRequestBuilder createRequestBuilder;
 
@@ -50,7 +50,7 @@ class CreateRequestBuilderTest {
 	@Test
 	void build_conDatosValidos_armaRequestConPendingDataSerializado() {
 		createRequestBuilder = new CreateRequestBuilder(
-			relationsResolver, contractRepository, new ObjectMapper().registerModule(new JavaTimeModule())
+			relationsResolver, contractPeriodPolicy, new ObjectMapper().registerModule(new JavaTimeModule())
 		);
 
 		Project project = new Project();
@@ -75,7 +75,7 @@ class CreateRequestBuilderTest {
 	@Test
 	void build_conFiniquito_derivaProjectDesdeElContratoActivoDelStaff() {
 		createRequestBuilder = new CreateRequestBuilder(
-			relationsResolver, contractRepository, new ObjectMapper().registerModule(new JavaTimeModule())
+			relationsResolver, contractPeriodPolicy, new ObjectMapper().registerModule(new JavaTimeModule())
 		);
 
 		Project project = new Project();
@@ -85,7 +85,7 @@ class CreateRequestBuilderTest {
 		PlatformStatus statusInicial = new PlatformStatus();
 		statusInicial.setId(1L);
 		statusInicial.setCode("PENDING_APPROVAL");
-		when(contractRepository.findByStaffIdAndStatus_Code(2L, "ACTIVE")).thenReturn(Optional.of(contratoActivo));
+		when(contractPeriodPolicy.findCurrent(2L)).thenReturn(Optional.of(contratoActivo));
 		when(relationsResolver.resolveInitialStatus()).thenReturn(statusInicial);
 		autenticarComo("7");
 

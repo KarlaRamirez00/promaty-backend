@@ -11,6 +11,7 @@ import com.promaty.rrhh.entity.AnnexChangeValues;
 import com.promaty.rrhh.entity.AnnexTypeCode;
 import com.promaty.rrhh.entity.Contract;
 import com.promaty.rrhh.repository.AnnexRepository;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 
 @Component
 public class ContractExtensionRule implements AnnexChangeRule {
@@ -21,9 +22,11 @@ public class ContractExtensionRule implements AnnexChangeRule {
 	private static final String CODE_APPROVED = "APPROVED";
 
 	private final AnnexRepository annexRepository;
+	private final StaffContractPeriodPolicy contractPeriodPolicy;
 
-	public ContractExtensionRule(AnnexRepository annexRepository) {
+	public ContractExtensionRule(AnnexRepository annexRepository, StaffContractPeriodPolicy contractPeriodPolicy) {
 		this.annexRepository = annexRepository;
+		this.contractPeriodPolicy = contractPeriodPolicy;
 	}
 
 	@Override
@@ -53,6 +56,9 @@ public class ContractExtensionRule implements AnnexChangeRule {
 			errors.put(FIELD_NEW_END_DATE, "La nueva fecha de término es obligatoria.");
 		} else if (!newEndDate.isAfter(contract.getEndDate())) {
 			errors.put(FIELD_NEW_END_DATE, "La nueva fecha de término debe ser posterior al término actual del contrato.");
+		} else {
+			contractPeriodPolicy.findConflict(contract.getStaff().getId(), contract.getStartDate(), newEndDate, contract.getId())
+				.ifPresent(message -> errors.put(FIELD_NEW_END_DATE, message));
 		}
 	}
 

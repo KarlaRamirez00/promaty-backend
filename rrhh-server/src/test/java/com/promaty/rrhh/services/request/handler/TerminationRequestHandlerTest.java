@@ -40,6 +40,7 @@ import com.promaty.rrhh.repository.StaffRepository;
 import com.promaty.rrhh.repository.TerminationRepository;
 import com.promaty.rrhh.repository.UploadedFileRepository;
 import com.promaty.rrhh.exception.BusinessValidationException;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 import com.promaty.rrhh.services.rexplus.RexPlusClient;
 import com.promaty.rrhh.services.rexplus.RexSyncResult;
 import com.promaty.rrhh.services.shared.FileStorageService;
@@ -71,6 +72,8 @@ class TerminationRequestHandlerTest {
 	private UploadedFileRepository uploadedFileRepository;
 	@Mock
 	private FileStorageService fileStorageService;
+	@Mock
+	private StaffContractPeriodPolicy contractPeriodPolicy;
 
 	private TerminationRequestHandler handler;
 
@@ -80,14 +83,15 @@ class TerminationRequestHandlerTest {
 			new ObjectMapper().registerModule(new JavaTimeModule()),
 			staffRepository, contractRepository, legalTerminationCauseRepository,
 			nonRehireReasonRepository, terminationRepository, platformStatusRepository, rexPlusClient,
-			new AttachmentServiceImpl(uploadedFileRepository, fileStorageService, new AttachmentValidation())
+			new AttachmentServiceImpl(uploadedFileRepository, fileStorageService, new AttachmentValidation()),
+			contractPeriodPolicy
 		);
 	}
 
 	@Test
 	void create_conPendingDataValido_creaTerminationEnPendingApprovalYRetornaSuId() {
 		when(staffRepository.findById(2L)).thenReturn(Optional.of(new Staff()));
-		when(contractRepository.findByStaffIdAndStatus_Code(2L, "ACTIVE")).thenReturn(Optional.of(new Contract()));
+		when(contractPeriodPolicy.findCurrent(2L)).thenReturn(Optional.of(new Contract()));
 		when(legalTerminationCauseRepository.findById(3L)).thenReturn(Optional.of(new LegalTerminationCause()));
 		PlatformStatus pendienteAprobacion = estadoConCodigo("PENDING_APPROVAL");
 		when(platformStatusRepository.findBySubModuleAndCode("termination", "PENDING_APPROVAL"))
@@ -333,7 +337,7 @@ class TerminationRequestHandlerTest {
 	@Test
 	void create_conNonRehireReasonId_loResuelveYAsigna() {
 		when(staffRepository.findById(2L)).thenReturn(Optional.of(new Staff()));
-		when(contractRepository.findByStaffIdAndStatus_Code(2L, "ACTIVE")).thenReturn(Optional.of(new Contract()));
+		when(contractPeriodPolicy.findCurrent(2L)).thenReturn(Optional.of(new Contract()));
 		when(legalTerminationCauseRepository.findById(3L)).thenReturn(Optional.of(new LegalTerminationCause()));
 		NonRehireReason motivo = new NonRehireReason();
 		when(nonRehireReasonRepository.findById(7L)).thenReturn(Optional.of(motivo));

@@ -10,20 +10,19 @@ import com.promaty.rrhh.entity.Site;
 import com.promaty.rrhh.entity.Staff;
 import com.promaty.rrhh.exception.ResourceNotFoundException;
 import com.promaty.rrhh.repository.AnnexTypeRepository;
-import com.promaty.rrhh.repository.ContractRepository;
 import com.promaty.rrhh.repository.JobTitleRepository;
 import com.promaty.rrhh.repository.PlatformStatusRepository;
 import com.promaty.rrhh.repository.SiteRepository;
 import com.promaty.rrhh.repository.StaffRepository;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 
 @Component
 public class AnnexRelationsResolver {
 
 	private static final String SUBMODULE_ANNEX = "annex";
-	private static final String CODE_CONTRACT_ACTIVE = "ACTIVE";
 
 	private final StaffRepository staffRepository;
-	private final ContractRepository contractRepository;
+	private final StaffContractPeriodPolicy contractPeriodPolicy;
 	private final AnnexTypeRepository annexTypeRepository;
 	private final JobTitleRepository jobTitleRepository;
 	private final SiteRepository siteRepository;
@@ -31,14 +30,14 @@ public class AnnexRelationsResolver {
 
 	public AnnexRelationsResolver(
 		StaffRepository staffRepository,
-		ContractRepository contractRepository,
+		StaffContractPeriodPolicy contractPeriodPolicy,
 		AnnexTypeRepository annexTypeRepository,
 		JobTitleRepository jobTitleRepository,
 		SiteRepository siteRepository,
 		PlatformStatusRepository platformStatusRepository
 	) {
 		this.staffRepository = staffRepository;
-		this.contractRepository = contractRepository;
+		this.contractPeriodPolicy = contractPeriodPolicy;
 		this.annexTypeRepository = annexTypeRepository;
 		this.jobTitleRepository = jobTitleRepository;
 		this.siteRepository = siteRepository;
@@ -51,7 +50,7 @@ public class AnnexRelationsResolver {
 	}
 
 	public Contract resolveActiveContract(Long staffId) {
-		return contractRepository.findByStaffIdAndStatus_Code(staffId, CODE_CONTRACT_ACTIVE)
+		return contractPeriodPolicy.findCurrent(staffId)
 			.orElseThrow(() -> new ResourceNotFoundException("El colaborador no tiene un contrato activo."));
 	}
 

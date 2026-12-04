@@ -21,12 +21,12 @@ import com.promaty.rrhh.entity.Staff;
 import com.promaty.rrhh.exception.BusinessValidationException;
 import com.promaty.rrhh.repository.AnnexRepository;
 import com.promaty.rrhh.repository.AnnexTypeRepository;
-import com.promaty.rrhh.repository.ContractRepository;
 import com.promaty.rrhh.repository.StaffRepository;
 import com.promaty.rrhh.repository.TerminationRepository;
 import com.promaty.rrhh.services.annex.business.change.AnnexChangeField;
 import com.promaty.rrhh.services.annex.business.change.AnnexChangeRule;
 import com.promaty.rrhh.services.annex.business.change.AnnexChangeRuleRegistry;
+import com.promaty.rrhh.services.contract.business.StaffContractPeriodPolicy;
 import com.promaty.rrhh.services.shared.StaffEligibility;
 import com.promaty.rrhh.services.staff.business.StaffAccessSpecification;
 
@@ -44,7 +44,7 @@ public class AnnexValidation {
 	private static final String NOT_APPLICABLE = "No aplica al tipo de anexo seleccionado.";
 
 	private final StaffRepository staffRepository;
-	private final ContractRepository contractRepository;
+	private final StaffContractPeriodPolicy contractPeriodPolicy;
 	private final AnnexTypeRepository annexTypeRepository;
 	private final AnnexRepository annexRepository;
 	private final TerminationRepository terminationRepository;
@@ -52,14 +52,14 @@ public class AnnexValidation {
 
 	public AnnexValidation(
 		StaffRepository staffRepository,
-		ContractRepository contractRepository,
+		StaffContractPeriodPolicy contractPeriodPolicy,
 		AnnexTypeRepository annexTypeRepository,
 		AnnexRepository annexRepository,
 		TerminationRepository terminationRepository,
 		AnnexChangeRuleRegistry ruleRegistry
 	) {
 		this.staffRepository = staffRepository;
-		this.contractRepository = contractRepository;
+		this.contractPeriodPolicy = contractPeriodPolicy;
 		this.annexTypeRepository = annexTypeRepository;
 		this.annexRepository = annexRepository;
 		this.terminationRepository = terminationRepository;
@@ -73,7 +73,7 @@ public class AnnexValidation {
 			return;
 		}
 		StaffEligibility.collectAnnexErrors(staff.get(), errors);
-		Optional<Contract> activeContract = contractRepository.findByStaffIdAndStatus_Code(dto.getStaffId(), CODE_ACTIVE);
+		Optional<Contract> activeContract = contractPeriodPolicy.findCurrent(dto.getStaffId());
 		if (activeContract.isEmpty()) {
 			errors.put(FIELD_STAFF, "El colaborador no tiene un contrato activo.");
 			return;
